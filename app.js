@@ -4,7 +4,7 @@
   var BL = window.BrainLogic;
   var GROUPS = BL.GROUPS, TIERS = BL.TIERS;
   var $ = function (s) { return document.querySelector(s); };
-  var state = { db: null, auth: null, user: null, profile: null, lang: 'en', cfg: null, items: new Map(), decs: new Map(), log: new Map(), goals: new Map(), tasks: new Map(), users: new Map(), invites: new Map(), ready: {}, need: [], calc: null };
+  var state = { db: null, auth: null, user: null, profile: null, lang: 'en', cfg: null, items: new Map(), decs: new Map(), log: new Map(), goals: new Map(), tasks: new Map(), users: new Map(), invites: new Map(), ready: {}, need: [], calc: null, photo: null };
   try { state.lang = localStorage.getItem('pm_lang') || ((navigator.language || '').slice(0, 2) === 'es' ? 'es' : 'en'); } catch (e) { }
   var eph = { q: '', tryName: '', tryCost: '', tryCur: 'COP', tryType: 'one', lKind: 'spend', lAmt: '', lCur: 'COP', lNote: '', lItem: '', lDate: '' };
   var views = {}, built = false, route = 'panel', pendingFocus = null;
@@ -786,7 +786,7 @@
     var email = h('input', { type: 'email', id: 'a-email', autocomplete: 'email' }), pass = h('input', { type: 'password', id: 'a-pass', autocomplete: mode === 'in' ? 'current-password' : 'new-password' }), nameI = h('input', { type: 'text', id: 'a-name', autocomplete: 'name' });
     var msg = h('p', { class: 'auth-msg', role: 'alert' }), go = h('button', { class: 'btn', type: 'submit', text: mode === 'in' ? L('Sign in', 'Ingresar') : L('Create account', 'Crear cuenta') });
     var form = h('form', { class: 'auth-card' },
-      h('div', { class: 'auth-brand' }, h('div', { class: 'auth-title', text: 'I&P · Panta Mazi' }), h('div', { class: 'auth-sub', text: 'Πάντα μαζί' })),
+      h('div', { class: 'auth-brand' }, h('span', { class: 'auth-logo', role: 'img', 'aria-label': 'I&P' }), h('div', { class: 'auth-title', text: 'I&P · Panta Mazi' }), h('div', { class: 'auth-sub', text: 'Πάντα μαζί' })),
       h('div', { class: 'seg', role: 'group' }, h('button', { type: 'button', 'aria-pressed': String(mode === 'in'), text: L('Sign in', 'Ingresar'), onclick: function () { showAuth('in'); } }), h('button', { type: 'button', 'aria-pressed': String(mode === 'up'), text: L('Create account', 'Crear cuenta'), onclick: function () { showAuth('up'); } })),
       mode === 'up' ? h('label', { class: 'f', for: 'a-name' }, L('Your name', 'Tu nombre'), nameI) : null,
       h('label', { class: 'f', for: 'a-email' }, L('Email', 'Correo'), email), h('label', { class: 'f', for: 'a-pass' }, L('Password', 'Clave'), pass), msg, go,
@@ -797,11 +797,100 @@
       p.catch(function (e) { msg.textContent = authText(e); go.disabled = false; });
     });
     $('#nav').replaceChildren(); document.body.classList.add('signed-out');
-    $('#view').replaceChildren(form); $('#who').textContent = ''; $('#out-btn').hidden = true;
+    $('#view').replaceChildren(form); renderWho(); $('#out-btn').hidden = true;
   }
   function showNoAccess() {
     $('#nav').replaceChildren(); $('#out-btn').hidden = false;
-    $('#view').replaceChildren(h('div', { class: 'auth-card' }, h('div', { class: 'auth-brand' }, h('div', { class: 'auth-title', text: 'I&P · Panta Mazi' })), h('p', { text: L('This email has not been invited yet. Ask Panos to invite ' + (state.user.email || 'you') + ', then sign in again.', 'Este correo aún no ha sido invitado. Pídele a Panos que invite a ' + (state.user.email || 'ti') + ' y vuelve a ingresar.') })));
+    $('#view').replaceChildren(h('div', { class: 'auth-card' }, h('div', { class: 'auth-brand' }, h('span', { class: 'auth-logo', role: 'img', 'aria-label': 'I&P' }), h('div', { class: 'auth-title', text: 'I&P · Panta Mazi' })), h('p', { text: L('This email has not been invited yet. Ask Panos to invite ' + (state.user.email || 'you') + ', then sign in again.', 'Este correo aún no ha sido invitado. Pídele a Panos que invite a ' + (state.user.email || 'ti') + ' y vuelve a ingresar.') })));
+  }
+
+
+  /* ---------- profile photo: private to each person, stored in their own Firestore tree ---------- */
+  function initials(n) { var p = String(n || '?').trim().split(/\s+/); return ((p[0] || '?')[0] + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase(); }
+  function avatarEl(size) {
+    var a = state.photo
+      ? h('img', { class: 'avatar', src: state.photo, alt: '' })
+      : h('span', { class: 'avatar', text: initials(state.profile && state.profile.name), 'aria-hidden': 'true' });
+    if (size) { a.style.width = a.style.height = size + 'px'; }
+    return a;
+  }
+  function renderWho() {
+    var w = $('#who'); if (!w) return;
+    if (!state.profile) { w.hidden = true; w.replaceChildren(); return; }
+    w.hidden = false;
+    w.setAttribute('aria-label', L('Your photo and profile: ', 'Tu foto y perfil: ') + (state.profile.name || ''));
+    w.replaceChildren(avatarEl(), h('span', { text: state.profile.name || '' }));
+  }
+  function openPhoto() {
+    var S = 260, OUT = 256, img = null, rot = 0, zoom = 1, ox = 0, oy = 0, dirty = false;
+    var cv = h('canvas', { width: S, height: S, 'aria-label': L('Photo preview. Drag to move.', 'Vista previa. Arrastra para mover.') });
+    var wrap = h('div', { class: 'crop-wrap' }, cv);
+    var zoomIn = h('input', { type: 'range', min: '1', max: '4', step: '0.01', value: '1', 'aria-label': L('Zoom', 'Zoom') });
+    var file = h('input', { type: 'file', accept: 'image/*', hidden: true });
+    var saveBtn = h('button', { class: 'btn', type: 'button', text: L('Save photo', 'Guardar foto') });
+    var rotBtn = h('button', { class: 'ghost', type: 'button', text: L('Rotate', 'Girar') });
+    var pickBtn = h('button', { class: 'ghost', type: 'button', text: state.photo ? L('Choose another', 'Elegir otra') : L('Choose photo', 'Elegir foto') });
+    var rmBtn = h('button', { class: 'ghost', type: 'button', text: L('Remove photo', 'Quitar foto') }); rmBtn.hidden = !state.photo;
+    var cancelBtn = h('button', { class: 'ghost', type: 'button', text: L('Close', 'Cerrar') });
+    var ctl = h('div', { class: 'row' }, h('span', { text: '−' }), zoomIn, h('span', { text: '+' }), rotBtn);
+    var title = h('h2', { id: 'photo-title', text: L('Your photo', 'Tu foto') });
+    var card = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'photo-title' },
+      title, wrap, ctl,
+      h('small', { text: L('Only you can see this photo. Drag to move it, use the slider to zoom.', 'Solo tú ves esta foto. Arrástrala para moverla y usa el control para el zoom.') }),
+      h('div', { class: 'acts' }, rmBtn, pickBtn, cancelBtn, saveBtn), file);
+    var bg = h('div', { class: 'modal-bg' }, card);
+    var prevFocus = document.activeElement;
+    function dims() { var w = img.width, hh = img.height; return rot % 2 ? [hh, w] : [w, hh]; }
+    function scale() { var d = dims(); return Math.max(S / d[0], S / d[1]) * zoom; }
+    function clamp() { var d = dims(), sc = scale(), mx = Math.max(0, (d[0] * sc - S) / 2), my = Math.max(0, (d[1] * sc - S) / 2); ox = Math.min(mx, Math.max(-mx, ox)); oy = Math.min(my, Math.max(-my, oy)); }
+    function paint(c, size) {
+      var g = c.getContext('2d'), k = size / S; g.fillStyle = '#ffffff'; g.fillRect(0, 0, size, size);
+      if (!img) return;
+      g.save(); g.translate(size / 2 + ox * k, size / 2 + oy * k); g.rotate(rot * Math.PI / 2); var sc = scale() * k; g.scale(sc, sc);
+      g.imageSmoothingQuality = 'high'; g.drawImage(img, -img.width / 2, -img.height / 2); g.restore();
+    }
+    function draw() { if (img) clamp(); paint(cv, S); saveBtn.disabled = !(img && dirty); }
+    function setEmpty() { wrap.classList.toggle('empty-crop', !img); if (!img) { cv.style.display = 'none'; if (!wrap.querySelector('span')) wrap.append(h('span', { text: L('Choose a photo from your device', 'Elige una foto de tu dispositivo') })); } else { cv.style.display = ''; var sp = wrap.querySelector('span'); if (sp) sp.remove(); } ctl.hidden = !img; }
+    function close() { bg.remove(); document.removeEventListener('keydown', onKey, true); if (prevFocus && prevFocus.focus) prevFocus.focus(); }
+    function onKey(e) {
+      if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+      if (e.key === 'Tab') { var f = card.querySelectorAll('button:not([hidden]):not([disabled]),input:not([hidden])'); if (!f.length) return; var a = f[0], z = f[f.length - 1]; if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } }
+    }
+    function useImage(im) { img = im; rot = 0; zoom = 1; ox = 0; oy = 0; zoomIn.value = '1'; setEmpty(); draw(); }
+    function loadFile(f) {
+      if (!f) return;
+      if (!/^image\//.test(f.type) && !/\.(jpe?g|png|webp|gif|heic|heif)$/i.test(f.name)) { toast(L('Please choose an image file.', 'Elige un archivo de imagen.')); return; }
+      if (f.size > 20 * 1024 * 1024) { toast(L('That photo is too large (max 20 MB).', 'La foto es muy grande (máx. 20 MB).')); return; }
+      var bad = function () { toast(L('This image format cannot be opened here. Try a JPG or PNG.', 'Este formato no se puede abrir aquí. Prueba con JPG o PNG.')); };
+      if (window.createImageBitmap) {
+        createImageBitmap(f, { imageOrientation: 'from-image' }).then(function (b) { dirty = true; useImage(b); }, function () { createImageBitmap(f).then(function (b) { dirty = true; useImage(b); }, bad); });
+      } else {
+        var u = URL.createObjectURL(f), i = new Image();
+        i.onload = function () { dirty = true; useImage(i); URL.revokeObjectURL(u); }; i.onerror = function () { URL.revokeObjectURL(u); bad(); }; i.src = u;
+      }
+    }
+    var drag = null;
+    wrap.addEventListener('pointerdown', function (e) { if (!img) return; drag = { x: e.clientX, y: e.clientY, ox: ox, oy: oy }; wrap.setPointerCapture(e.pointerId); wrap.style.cursor = 'grabbing'; });
+    wrap.addEventListener('pointermove', function (e) { if (!drag) return; ox = drag.ox + (e.clientX - drag.x); oy = drag.oy + (e.clientY - drag.y); dirty = true; draw(); });
+    var end = function () { drag = null; wrap.style.cursor = ''; };
+    wrap.addEventListener('pointerup', end); wrap.addEventListener('pointercancel', end);
+    wrap.addEventListener('wheel', function (e) { if (!img) return; e.preventDefault(); zoom = Math.min(4, Math.max(1, zoom * (e.deltaY < 0 ? 1.06 : 0.94))); zoomIn.value = String(zoom); dirty = true; draw(); }, { passive: false });
+    zoomIn.addEventListener('input', function () { zoom = parseFloat(zoomIn.value) || 1; dirty = true; draw(); });
+    rotBtn.addEventListener('click', function () { rot = (rot + 1) % 4; dirty = true; draw(); });
+    pickBtn.addEventListener('click', function () { file.click(); });
+    file.addEventListener('change', function () { loadFile(file.files && file.files[0]); file.value = ''; });
+    cancelBtn.addEventListener('click', close);
+    bg.addEventListener('mousedown', function (e) { if (e.target === bg) close(); });
+    rmBtn.addEventListener('click', function () { save('config/profile', null, 'delete'); state.photo = null; renderWho(); toast(L('Photo removed.', 'Foto eliminada.')); close(); });
+    saveBtn.addEventListener('click', function () {
+      if (!img) return; var out = document.createElement('canvas'); out.width = out.height = OUT; paint(out, OUT);
+      var url = out.toDataURL('image/jpeg', 0.86); state.photo = url; renderWho();
+      save('config/profile', { photo: url, updatedAt: Date.now() }, 'set'); toast(L('Photo saved.', 'Foto guardada.')); close();
+    });
+    document.addEventListener('keydown', onKey, true);
+    document.body.append(bg);
+    if (state.photo) { var im0 = new Image(); im0.onload = function () { img = im0; setEmpty(); draw(); }; im0.src = state.photo; }
+    setEmpty(); draw(); (state.photo ? cancelBtn : pickBtn).focus();
   }
 
   /* ---------- shell ---------- */
@@ -814,7 +903,7 @@
     $('#nav').replaceChildren.apply($('#nav'), routesFor().map(function (r) { return h('a', { href: '#' + r[0], 'data-r': r[0], text: L(r[1], r[2]) }); }));
     $('#lang-btn').textContent = lang() === 'es' ? 'ES · en' : 'EN · es';
     $('#out-btn').textContent = L('Sign out', 'Salir'); $('#out-btn').hidden = false;
-    $('#who').textContent = state.profile ? state.profile.name : '';
+    renderWho();
     document.documentElement.lang = lang(); document.body.classList.remove('signed-out');
   }
   function showRoute() {
@@ -862,7 +951,7 @@
   var unsubs = [];
   function resetData() {
     unsubs.forEach(function (u) { try { u(); } catch (e) { } }); unsubs = [];
-    onboardShown = false; state.profile = null; state.cfg = null; state.ready = {}; state.need = []; built = false; views = {};
+    onboardShown = false; state.photo = null; state.profile = null; state.cfg = null; state.ready = {}; state.need = []; built = false; views = {};
     ['items', 'decs', 'log', 'goals', 'tasks', 'users', 'invites'].forEach(function (k) { state[k] = new Map(); });
   }
   function sub(key, ref, isDoc) {
@@ -893,6 +982,7 @@
       var base = 'users/' + user.uid + '/';
       sub('cfg', state.db.doc(base + 'config/main'), true);
       sub('items', state.db.collection(base + 'items')); sub('decisions', state.db.collection(base + 'decisions')); sub('log', state.db.collection(base + 'log'));
+      unsubs.push(state.db.doc(base + 'config/profile').onSnapshot(function (d) { state.photo = d.exists && d.data().photo ? d.data().photo : null; renderWho(); }, function () { }));
       sub('goals', state.db.collection(base + 'goals')); sub('tasks', state.db.collection(base + 'tasks'));
       if (p.role === 'owner') { sub('users', state.db.collection('users')); sub('invites', state.db.collection('invites')); }
       changed();
@@ -906,6 +996,7 @@
   }
   window.addEventListener('hashchange', function () { if (built) showRoute(); });
   $('#lang-btn').addEventListener('click', setLang);
+  $('#who').addEventListener('click', openPhoto);
   $('#out-btn').addEventListener('click', function () { state.auth.signOut(); });
   start();
 })();

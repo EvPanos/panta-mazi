@@ -1,19 +1,19 @@
 /* Layout idea: one calm column of cards on a cool grey page; numbers in mono, status in colour chips. */
 :root{
-  --bg:#f1f4f6; --surface:#ffffff; --ink:#14212b; --muted:#566874; --line:#dce3e8; --field:#f9fbfc;
-  --accent:#0a6c8c; --accent-ink:#ffffff; --accent-soft:#dff0f6;
+  --bg:#f7f1ee; --surface:#ffffff; --ink:#2a1c16; --muted:#6f5d55; --line:#e8dbd4; --field:#fcf9f7;
+  --accent:#9a4f35; --accent-ink:#ffffff; --accent-soft:#f6e6df;
   --good:#17794a; --good-bg:#e0f3e8; --warn:#8f5a00; --warn-bg:#fcefcf; --bad:#b3261e; --bad-bg:#fbe1de;
   --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
-  --r:10px;
+  --r:10px; --logo:url(logo-light.png);
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#0e151b; --surface:#16212a; --ink:#e6edf2; --muted:#93a4b1; --line:#283640; --field:#101a21;
-  --accent:#4cc0e0; --accent-ink:#06222c; --accent-soft:#173440;
+  --bg:#15110f; --surface:#1f1815; --ink:#f3ebe6; --muted:#b3a199; --line:#3a2d27; --field:#17120f;
+  --accent:#d9987a; --accent-ink:#2a120a; --accent-soft:#3a241c; --logo:url(logo-dark.png);
   --good:#58c78c; --good-bg:#16352a; --warn:#e8b54f; --warn-bg:#3a2e12; --bad:#ff8c82; --bad-bg:#3d1c1a; color-scheme:dark;}}
 :root[data-theme="dark"]{
-  --bg:#0e151b; --surface:#16212a; --ink:#e6edf2; --muted:#93a4b1; --line:#283640; --field:#101a21;
-  --accent:#4cc0e0; --accent-ink:#06222c; --accent-soft:#173440;
+  --bg:#15110f; --surface:#1f1815; --ink:#f3ebe6; --muted:#b3a199; --line:#3a2d27; --field:#17120f;
+  --accent:#d9987a; --accent-ink:#2a120a; --accent-soft:#3a241c; --logo:url(logo-dark.png);
   --good:#58c78c; --good-bg:#16352a; --warn:#e8b54f; --warn-bg:#3a2e12; --bad:#ff8c82; --bad-bg:#3d1c1a; color-scheme:dark;}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 *{box-sizing:border-box}
@@ -27,7 +27,7 @@ button{cursor:pointer}
 /* header */
 .top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:16px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:9px;font-weight:600;white-space:nowrap}
-.mark{width:14px;height:14px;border-radius:4px;background:linear-gradient(135deg,var(--accent) 50%,var(--good) 50%)}
+.logo{display:inline-block;width:38px;height:40px;background:var(--logo) center/contain no-repeat;flex:none}
 nav{display:flex;gap:4px;overflow-x:auto;flex:1;min-width:0}
 nav a{padding:7px 12px;border-radius:8px;color:var(--muted);text-decoration:none;white-space:nowrap;font-weight:500}
 nav a:hover{background:var(--accent-soft);color:var(--ink)}
@@ -173,3 +173,20 @@ body.signed-out nav,body.signed-out .sync{display:none}
 .auth-card label.f input{width:100%}
 td input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
 td input[type=date]{min-width:140px}
+
+/* logo, avatar, photo editor (rose gold) */
+.auth-logo{display:block;width:120px;height:127px;margin:0 auto 6px;background:var(--logo) center/contain no-repeat}
+.who{display:flex;align-items:center;gap:8px;background:transparent;border:1px solid transparent;border-radius:999px;padding:3px 10px 3px 3px;font-size:13px;color:var(--muted)}
+.who:hover{border-color:var(--accent);color:var(--ink)}
+.who[hidden]{display:none}
+.avatar{width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:13px;object-fit:cover;border:1px solid var(--line)}
+.modal-bg{position:fixed;inset:0;z-index:60;background:rgba(10,6,4,.62);display:grid;place-items:center;padding:16px}
+.modal{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:20px;width:min(360px,100%);display:grid;gap:14px;max-height:94vh;overflow:auto}
+.modal h2{font-size:18px}
+.crop-wrap{justify-self:center;width:260px;height:260px;border-radius:50%;overflow:hidden;background:var(--field);border:2px solid var(--accent);touch-action:none;cursor:grab}
+.crop-wrap.empty-crop{display:grid;place-items:center;color:var(--muted);font-size:13px;text-align:center;padding:20px;cursor:default;border-style:dashed}
+.crop-wrap canvas{display:block;width:260px;height:260px}
+.modal .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.modal input[type=range]{flex:1;accent-color:var(--accent);min-width:120px}
+.modal .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.modal small{color:var(--muted)}

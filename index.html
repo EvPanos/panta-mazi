@@ -8,14 +8,17 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#1f1815">
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="signed-out">
 <header class="top">
-  <div class="brand"><span class="mark" aria-hidden="true"></span><span id="brand-name">I&amp;P · Panta Mazi</span><span class="brand-sub">Πάντα μαζί</span></div>
+  <div class="brand"><span class="logo" role="img" aria-label="I&amp;P"></span><span id="brand-name">I&amp;P · Panta Mazi</span><span class="brand-sub">Πάντα μαζί</span></div>
   <nav id="nav" aria-label="Sections"></nav>
   <div class="tools">
-    <span id="who" class="who"></span>
+    <button id="who" class="who" type="button" aria-haspopup="dialog" hidden></button>
     <span id="sync" class="sync" role="status" aria-live="polite"></span>
     <button id="lang-btn" class="ghost" type="button" aria-label="Language / Idioma">EN · es</button>
     <button id="out-btn" class="ghost" type="button" hidden>Sign out</button>
