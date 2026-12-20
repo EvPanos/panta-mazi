@@ -449,6 +449,16 @@
     function cfgNum(key, o) { o = o || {}; if (!o.noconv) o.pick = true; var f = numField(function () { return plain(state.cfg[key] || 0); }, function (v) { state.cfg[key] = v; save('config/main', (function () { var p = {}; p[key] = v; return p; })()); }, o); fields.push(f); return f; }
     function cfgPct(key) { var f = numField(function () { return plain((state.cfg[key] || 0) * 100); }, function (v) { state.cfg[key] = v / 100; save('config/main', (function () { var p = {}; p[key] = v / 100; return p; })()); }, { noconv: true }); fields.push(f); return f; }
     var cashNow = h('span', { class: 'mono' });
+    var rateBox = h('div', { class: 'ratebox' }), rateTxt = h('div', { class: 'rate-vals' }), rateMeta = h('p', { class: 'muted small', style: 'margin:6px 0 0' });
+    var rateBtn = h('button', { class: 'btn sec small', type: 'button', text: L('Refresh now', 'Actualizar ahora'), onclick: function () { loadRates(true); } });
+    rateBox.append(rateTxt, rateMeta, h('div', { style: 'margin-top:8px' }, rateBtn));
+    function syncRates() {
+      var cfg = state.cfg, r = state.rates, st = state.ratesState;
+      rateTxt.replaceChildren(h('div', null, h('span', { class: 'muted small', text: 'USD / COP' }), h('b', { class: 'mono', text: ' ' + fmt(cfg.usd) })), h('div', null, h('span', { class: 'muted small', text: 'EUR / COP' }), h('b', { class: 'mono', text: ' ' + fmt(cfg.eur) })));
+      rateMeta.textContent = st === 'loading' ? L('Fetching the live rate…', 'Buscando la tasa en vivo…')
+        : r ? L('Live rate, read from the web when you opened the app (' + r.src + '). Updated by the source on ' + new Date(r.at).toLocaleDateString() + '. You cannot edit it.', 'Tasa en vivo, leída de internet al abrir la app (' + r.src + '). La fuente la actualizó el ' + new Date(r.at).toLocaleDateString() + '. No se puede editar.')
+        : L('Could not reach the rate service. Showing the last saved rate. It tries again every time you open the app.', 'No se pudo consultar la tasa. Muestro la última guardada. Se vuelve a intentar cada vez que abres la app.');
+    }
     var cashIn = h('input', { type: 'text', inputmode: 'decimal', class: 'num', id: 'cash-in', placeholder: '5000000 · 5M · 1200' });
     var cashCur = h('select', { class: 'cursel', id: 'cash-cur', 'aria-label': L('Currency', 'Moneda') }, CURS().map(function (c) { return h('option', { value: c[0], text: c[1] }); }));
     var cashHint = h('span', { class: 'hint-cop' });
@@ -507,7 +517,7 @@
       h('div', { class: 'grid g2', style: 'margin-top:14px' },
         h('div', { class: 'card' }, h('h2', { text: L('Exchange rates', 'Tasas de cambio') }),
           h('div', { class: 'form' },
-            h('div', { class: 'row' }, lab('USD / COP', cfgNum('usd', { noconv: true })), lab('EUR / COP', cfgNum('eur', { noconv: true }))),
+            rateBox,
             h('div', { class: 'row' }, lab(L('Share of what is left that goes to the emergency account %', 'Parte de lo que sobra que va a la cuenta de emergencias %'), cfgPct('emergPct'), L('Set aside every month in a separate account.', 'Se aparta cada mes en una cuenta aparte.'))),
             h('div', { class: 'row' }, lab(L('Safety margin %', 'Margen de seguridad %'), cfgPct('buffer'), L('Income at rate minus, costs at rate plus.', 'Ingresos a tasa menos, costos a tasa más.')), h('div', null, h('div', { class: 'muted small', style: 'margin-bottom:4px', text: L('Use the margin', 'Usar el margen') }), useBuf.el)))),
         h('div', { class: 'card' }, h('h2', { text: L('Default cut % by tier', '% de recorte por nivel') }),
@@ -523,7 +533,7 @@
       el: el,
       sync: function () {
         var cfg = state.cfg, c = state.calc;
-        cashNow.textContent = fmt(c.cash) + ' COP';
+        cashNow.textContent = fmt(c.cash) + ' COP'; syncRates();
         fields.forEach(function (f) { f.sync(); }); lvlSeg.sync(); bufSeg.sync();
         scSel.el.replaceChildren.apply(scSel.el, cfg.scenarios.map(function (s, i) { return h('option', { value: String(i), text: nm(s.name) }); })); scSel.el.value = String(cfg.scenario | 0);
         var is = cfg.incomeLines.map(function (x) { return x.id; }).join();
@@ -1268,6 +1278,32 @@
   }
   var raf = 0, onboardShown = false;
   function changed() { if (raf) return; raf = requestAnimationFrame(function () { raf = 0; refresh(); }); }
+  /* ---------- live exchange rates (read-only; fetched every time the app opens) ---------- */
+  var RATE_SRC = [
+    { url: 'https://open.er-api.com/v6/latest/USD', parse: function (j) { return j && j.result === 'success' && j.rates && j.rates.COP && j.rates.EUR ? { cop: j.rates.COP, eur: j.rates.EUR, at: (j.time_last_update_unix || 0) * 1000, src: 'ExchangeRate-API' } : null; } },
+    { url: 'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json', parse: function (j) { return j && j.usd && j.usd.cop && j.usd.eur ? { cop: j.usd.cop, eur: j.usd.eur, at: Date.parse(j.date) || 0, src: 'currency-api' } : null; } }
+  ];
+  var ratesTried = 0, ratesBusy = false;
+  function loadRates(force) {
+    if (ratesBusy || !state.user) return Promise.resolve();
+    if (!force && Date.now() - ratesTried < 30 * 60 * 1000) return Promise.resolve();
+    ratesBusy = true; ratesTried = Date.now(); state.ratesState = 'loading'; changed();
+    var i = 0;
+    function next() {
+      if (i >= RATE_SRC.length) { state.ratesState = 'failed'; return Promise.resolve(null); }
+      var s = RATE_SRC[i++];
+      return fetch(s.url, { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { return s.parse(j) || next(); }, next);
+    }
+    return next().then(function (r) {
+      ratesBusy = false;
+      if (!r) { changed(); return; }
+      var usd = Math.round(r.cop * 100) / 100, eur = Math.round(r.cop / r.eur * 100) / 100;
+      state.rates = { usd: usd, eur: eur, at: r.at, src: r.src, fetched: Date.now() }; state.ratesState = 'ok';
+      if (state.cfg && (Math.abs((state.cfg.usd || 0) - usd) > 0.005 || Math.abs((state.cfg.eur || 0) - eur) > 0.005)) save('config/main', { usd: usd, eur: eur, ratesAt: Date.now() });
+      changed();
+    });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) loadRates(false); });
   function normalize() {
     var c = state.cfg;
     c.tierCut = c.tierCut || { ess: 0, fam: 0, flex: 0.15, disc: 0.35 };
@@ -1281,6 +1317,7 @@
     if (!state.cfg) { if (!onboardShown) { onboardShown = true; built = false; buildNav(); $('#view').replaceChildren(buildOnboard(state.profile.role === 'owner')); } syncUI(); return; }
     if (onboardShown) { onboardShown = false; built = false; }
     normalize();
+    if (state.rates) { state.cfg.usd = state.rates.usd; state.cfg.eur = state.rates.eur; }
     var items = Array.from(state.items.values()).sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
     var decs = Array.from(state.decs.values()).sort(function (a, b) { return (a.boughtAt || 0) - (b.boughtAt || 0) || a.id.localeCompare(b.id); });
     state.calc = BL.compute(state.cfg, items, decs, Array.from(state.log.values()), Date.now());
@@ -1330,7 +1367,7 @@
     });
   }
   function onUser(user) {
-    resetData(); state.user = user; noAccess = false;
+    resetData(); state.user = user; noAccess = false; state.rates = null; ratesTried = 0; ratesBusy = false; setTimeout(function () { loadRates(true); }, 0);
     if (!user) { showAuth(); return; }
     loadProfile(user).then(function (p) {
       state.profile = p;
