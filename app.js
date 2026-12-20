@@ -1185,6 +1185,47 @@
     w.setAttribute('aria-label', L('Your photo and profile: ', 'Tu foto y perfil: ') + (state.profile.name || ''));
     w.replaceChildren(avatarEl(), h('span', { class: 'wn', text: (state.profile.name || '').split(' ')[0] }));
   }
+  /* ---------- My account: access email, change password ---------- */
+  function openAccount() {
+    var u = state.auth && state.auth.currentUser, email = (u && u.email) || (state.user && state.user.email) || '';
+    var msg = h('p', { class: 'small', role: 'status', style: 'min-height:20px;margin:8px 0 0' });
+    var say = function (t, bad) { msg.textContent = t; msg.style.color = bad ? 'var(--bad)' : 'var(--good)'; };
+    var mk = function (ph) { return h('input', { type: 'password', autocomplete: 'off', placeholder: ph, style: 'width:100%;margin:6px 0' }); };
+    var cur = mk(L('Current password', 'Clave actual')), n1 = mk(L('New password (6+ characters)', 'Clave nueva (6 o más caracteres)')), n2 = mk(L('Repeat the new password', 'Repite la clave nueva'));
+    var showBtn = h('button', { class: 'ghost', type: 'button', text: L('Show', 'Ver') });
+    showBtn.addEventListener('click', function () { var t = cur.type === 'password' ? 'text' : 'password'; cur.type = n1.type = n2.type = t; showBtn.textContent = t === 'text' ? L('Hide', 'Ocultar') : L('Show', 'Ver'); });
+    var chg = h('button', { class: 'btn', type: 'button', text: L('Change my password', 'Cambiar mi clave') });
+    chg.addEventListener('click', function () {
+      if (!u) { say(L('Sign in again first.', 'Ingresa de nuevo primero.'), true); return; }
+      if (!cur.value) { say(L('Type your current password.', 'Escribe tu clave actual.'), true); return; }
+      if (n1.value.length < 6) { say(L('The new password needs at least 6 characters.', 'La clave nueva necesita al menos 6 caracteres.'), true); return; }
+      if (n1.value !== n2.value) { say(L('The two new passwords are not the same.', 'Las dos claves nuevas no son iguales.'), true); return; }
+      chg.disabled = true; say(L('Working…', 'Procesando…'));
+      var cred = firebase.auth.EmailAuthProvider.credential(email, cur.value);
+      u.reauthenticateWithCredential(cred).then(function () { return u.updatePassword(n1.value); }).then(function () {
+        cur.value = n1.value = n2.value = ''; chg.disabled = false; say(L('Done. Use the new password next time you sign in.', 'Listo. La próxima vez ingresa con la clave nueva.'));
+      }, function (e) { chg.disabled = false; say(authText(e), true); });
+    });
+    var rst = h('button', { class: 'ghost', type: 'button', text: L('Email me a link to reset it', 'Enviarme un correo para cambiarla') });
+    rst.addEventListener('click', function () { rst.disabled = true; state.auth.sendPasswordResetEmail(email).then(function () { rst.disabled = false; say(L('Sent to ' + email + '. Check spam too.', 'Enviado a ' + email + '. Revisa también spam.')); }, function (e) { rst.disabled = false; say(authText(e), true); }); });
+    var photoBtn = h('button', { class: 'ghost', type: 'button', text: L('Change my photo', 'Cambiar mi foto') });
+    var closeBtn = h('button', { class: 'ghost', type: 'button', text: L('Close', 'Cerrar') });
+    var role = state.profile && state.profile.role === 'owner' ? L('Owner', 'Dueño') : L('Member', 'Miembro');
+    var card = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'acct-title' },
+      h('h2', { id: 'acct-title', text: L('My account', 'Mi cuenta') }),
+      h('div', { class: 'crow' }, h('span', { text: L('Name', 'Nombre') }), h('span', { text: (state.profile && state.profile.name) || '' })),
+      h('div', { class: 'crow' }, h('span', { text: L('Email to sign in', 'Correo para ingresar') }), h('b', { text: email })),
+      h('div', { class: 'crow' }, h('span', { text: L('Role', 'Rol') }), h('span', { text: role })),
+      h('h3', { style: 'margin:16px 0 4px;font-size:15px', text: L('Change password', 'Cambiar la clave') }), cur, n1, n2, h('div', { class: 'acts', style: 'justify-content:flex-start' }, chg, showBtn, rst), msg,
+      h('div', { class: 'acts' }, photoBtn, closeBtn));
+    var bg = h('div', { class: 'modal-bg' }, card), prevFocus = document.activeElement;
+    function close() { bg.remove(); document.removeEventListener('keydown', onKey, true); if (prevFocus && prevFocus.focus) prevFocus.focus(); }
+    function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } }
+    closeBtn.addEventListener('click', close); photoBtn.addEventListener('click', function () { close(); openPhoto(); });
+    bg.addEventListener('mousedown', function (e) { if (e.target === bg) close(); });
+    document.addEventListener('keydown', onKey, true); document.body.append(bg); cur.focus();
+  }
+
   function openPhoto() {
     var S = 260, OUT = 256, img = null, rot = 0, zoom = 1, ox = 0, oy = 0, dirty = false;
     var cv = h('canvas', { width: S, height: S, 'aria-label': L('Photo preview. Drag to move.', 'Vista previa. Arrastra para mover.') });
@@ -1395,7 +1436,7 @@
   }
   window.addEventListener('hashchange', function () { if (built) showRoute(); });
   $('#lang-btn').addEventListener('click', setLang);
-  $('#who').addEventListener('click', openPhoto);
+  $('#who').addEventListener('click', openAccount);
   $('#out-btn').addEventListener('click', function () { state.auth.signOut(); });
   start();
 })();
