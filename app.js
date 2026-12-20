@@ -161,28 +161,31 @@
   /* ---------- BUDGET (the editable grid) ---------- */
   function buildBudget() {
     var rows = new Map(), gb = {};
-    var heads = [L('Item', 'Concepto'), L('Cur.', 'Mon.'), L('Amount / month', 'Monto / mes'), L('Low', 'Bajo'), L('High', 'Alto'), L('Tier', 'Nivel'), L('Group', 'Grupo'), L('Monthly COP', 'COP mensual'), L('% of total', '% del total'), L('Cut %', '% recorte'), L('Saving COP', 'Ahorro COP'), L('Note', 'Nota'), ''];
-    var numCols = { 2: 1, 3: 1, 4: 1, 7: 1, 8: 1, 9: 1, 10: 1 };
-    var tbl = h('table', null, h('thead', null, h('tr', null, heads.map(function (t, i) { return h('th', { class: numCols[i] ? 'n' : '', text: t }); }))));
+    var heads = [L('Item', 'Concepto'), L('Cur.', 'Mon.'), L('Amount / month', 'Monto / mes'), L('Low', 'Bajo'), L('High', 'Alto'), L('Tier', 'Nivel'), L('Group', 'Grupo'), L('Monthly COP', 'COP mensual'), L('% of total', '% del total'), L('Cut %', '% recorte'), L('Saving COP', 'Ahorro COP'), L('Note', 'Nota')];
+    heads.unshift('');
+    var numCols = { 3: 1, 4: 1, 5: 1, 8: 1, 9: 1, 10: 1, 11: 1 };
+    var tbl = h('table', { class: 'bud' }, h('thead', null, h('tr', null, heads.map(function (t, i) { return h('th', { class: numCols[i] ? 'n' : '', text: t }); }))));
     GROUPS.forEach(function (g) {
       var info = groupInfo(g);
       var gnInput = h('input', { type: 'text', class: 'gname-in', 'aria-label': L('Group name (click to rename)', 'Nombre del grupo (clic para renombrar)') });
       gnInput.addEventListener('change', function () { var v = gnInput.value.trim(); if (!v) return; var gnm = clone(state.cfg.groupNames || {}); GROUPS.forEach(function (k) { if (!gnm[k]) { var n0 = groupInfo(k)[0]; gnm[k] = { en: n0, es: n0 }; } }); gnm[g] = { en: v, es: v }; state.cfg.groupNames = gnm; save('config/main', { groupNames: gnm }); });
       gnInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') gnInput.blur(); });
       var gDesc = h('span', { class: 'gdesc', text: info[1] });
-      var head = h('tr', { class: 'grp' }, h('td', { colspan: 13 }, gnInput, gDesc));
+      var head = h('tr', { class: 'grp' }, h('td', { colspan: 14 }, gnInput, gDesc));
       var subCop = h('td', { class: 'n mono' }), subPct = h('td', { class: 'n mono' }), subSav = h('td', { class: 'n mono' });
-      var sub = h('tr', { class: 'sub' }, h('td', { colspan: 7, text: L('Subtotal', 'Subtotal') }), subCop, subPct, h('td'), subSav, h('td', { colspan: 2 }));
-      var add = h('tr', { class: 'addrow' }, h('td', { colspan: 13 }, h('button', { class: 'link', type: 'button', text: '+ ' + L('Add a line to ', 'Agregar una línea a ') + info[0], onclick: function () { addItem(g); } })));
+      var sub = h('tr', { class: 'sub' }, h('td', { colspan: 8, text: L('Subtotal', 'Subtotal') }), subCop, subPct, h('td'), subSav, h('td', { colspan: 2 }));
+      var add = h('tr', { class: 'addrow' }, h('td', { colspan: 14 }, h('button', { class: 'link', type: 'button', text: '+ ' + L('Add a line to ', 'Agregar una línea a ') + info[0], onclick: function () { addItem(g); } })));
       var tb = h('tbody', null, head, sub, add);
       gb[g] = { tb: tb, head: head, subCop: subCop, subPct: subPct, subSav: subSav, gn: gnInput, gd: gDesc };
       tbl.append(tb);
     });
     var totCop = h('td', { class: 'n mono' }), totPct = h('td', { class: 'n mono' }), totSav = h('td', { class: 'n mono' });
-    tbl.append(h('tfoot', null, h('tr', { class: 'sub' }, h('td', { colspan: 7, text: L('TOTAL MONTHLY COSTS', 'TOTAL COSTOS MENSUALES') }), totCop, totPct, h('td'), totSav, h('td', { colspan: 2 }))));
+    tbl.append(h('tfoot', null, h('tr', { class: 'sub' }, h('td', { colspan: 8, text: L('TOTAL MONTHLY COSTS', 'TOTAL COSTOS MENSUALES') }), totCop, totPct, h('td'), totSav, h('td', { colspan: 2 }))));
     var note = h('p', { class: 'muted small' }, L('Type a number or a shortcut like 650k or 1.5M. Leave Low and High empty for a fixed amount; fill both for a range (the cost level on Setup picks Low, Mid or High). Cut % empty = the tier default.', 'Escribe un número o un atajo como 650k o 1.5M. Deja Bajo y Alto vacíos para un monto fijo; llena ambos para un rango (el nivel de costo en Ajustes elige Bajo, Medio o Alto). % recorte vacío = el del nivel.'));
+    var grpSel = h('select', { class: 'bud-grp', 'aria-label': L('Group', 'Grupo') }, GROUPOPTS().map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
     var el = h('section', null,
       h('div', { class: 'page-title' }, h('h1', { text: L('Budget', 'Presupuesto') }), h('p', { id: 'b-sub' })),
+      h('div', { class: 'bud-bar' }, h('span', { text: L('Add a cost to:', 'Agregar un gasto a:') }), grpSel, h('button', { class: 'btn', type: 'button', text: '+ ' + L('Add a cost', 'Agregar un gasto'), onclick: function () { addItem(grpSel.value); } }), h('span', { class: 'muted small', text: L('To remove one, use the ✕ at the start of its row (press twice).', 'Para quitar uno, usa la ✕ al inicio de su fila (púlsala dos veces).') })),
       h('div', { class: 'scroll' }, tbl), note);
 
     function addItem(g) {
@@ -203,8 +206,8 @@
       f.cut = numField(function (i) { return i.cut == null ? '' : plain(i.cut * 100); }, function (v) { save(P, { cut: v == null ? null : v / 100 }); }, { nullable: true, cls: 'c-cut', noconv: true });
       f.note = txtField(function (i) { return nm(i.note); }, function (v) { save(P, { note: { en: v, es: v } }); }, 'c-note');
       var cop = h('span', { class: 'ro' }), pct = h('span', { class: 'ro' }), sav = h('span', { class: 'ro' });
-      var tr = h('tr', null, cell('c-name', f.name.el), cell('c-cur', f.cur.el), cell('c-amt', f.amt.el), cell('c-rng', f.lo.el), cell('c-rng', f.hi.el), cell('c-tier', f.tier.el), cell('c-grp', f.grp.el),
-        cell('n', cop), cell('n', pct), cell('c-cut', f.cut.el), cell('n', sav), cell('c-note', f.note.el), cell('c-del', delBtn(function () { save(P, null, 'delete'); })));
+      var tr = h('tr', null, cell('c-del', delBtn(function () { save(P, null, 'delete'); })), cell('c-name', f.name.el), cell('c-cur', f.cur.el), cell('c-amt', f.amt.el), cell('c-rng', f.lo.el), cell('c-rng', f.hi.el), cell('c-tier', f.tier.el), cell('c-grp', f.grp.el),
+        cell('n', cop), cell('n', pct), cell('c-cut', f.cut.el), cell('n', sav), cell('c-note', f.note.el));
       return {
         tr: tr, name: f.name,
         sync: function (it) {
@@ -268,9 +271,10 @@
       save('decisions/' + newId('d'), { name: { en: n, es: n }, cost: v, cur: tCur.value, type: tType.value, status: 'plan', month: thisMonth(), outcome: 'pending', boughtAt: 0 }, 'set');
       tName.value = ''; tCost.value = ''; tryNow();
     });
-    var heads = [L('What', 'Qué'), L('Cost', 'Costo'), L('Cur.', 'Mon.'), L('Type', 'Tipo'), L('Status', 'Estado'), L('Month', 'Mes'), L('Cost in COP', 'Costo en COP'), L('Verdict', 'Veredicto'), L('Headroom (+) / short (−)', 'Holgura (+) / falta (−)'), L('What the brain says', 'Lo que dice el cerebro'), L('Decision taken', 'Decisión tomada'), L('Note', 'Nota'), ''];
-    var tb = h('tbody'), empty = h('tr', null, h('td', { colspan: 13, class: 'empty', text: L('Nothing planned yet. Use the box above to check a purchase, then add it here.', 'Nada planeado aún. Usa la caja de arriba para revisar una compra y agrégala aquí.') }));
-    var tbl = h('table', { class: 'wide' }, h('thead', null, h('tr', null, heads.map(function (t, i) { return h('th', { class: (i === 1 || i === 6 || i === 8) ? 'n' : '', text: t }); }))), tb);
+    var heads = [L('What', 'Qué'), L('Cost', 'Costo'), L('Cur.', 'Mon.'), L('Month', 'Mes'), L('Proposed verdict', 'Veredicto propuesto'), L('Final verdict', 'Veredicto final'), L('Type', 'Tipo'), L('Status', 'Estado'), L('Cost in COP', 'Costo en COP'), L('Headroom (+) / short (−)', 'Holgura (+) / falta (−)'), L('Why it proposes that', 'Por qué lo propone'), L('Note', 'Nota')];
+    heads.unshift('');
+    var tb = h('tbody'), empty = h('tr', null, h('td', { colspan: 14, class: 'empty', text: L('Nothing planned yet. Use the box above to check a purchase, then add it here.', 'Nada planeado aún. Usa la caja de arriba para revisar una compra y agrégala aquí.') }));
+    var tbl = h('table', { class: 'wide' }, h('thead', null, h('tr', null, heads.map(function (t, i) { return h('th', { class: (i === 2 || i === 9 || i === 10) ? 'n' : '', text: t }); }))), tb);
     var el = h('section', null,
       h('div', { class: 'page-title' }, h('h1', { text: L('Decide', 'Decidir') }), h('p', { text: L('The rule: we buy nothing unless month-end cash stays at least double its cost.', 'La regla: no compramos nada si el efectivo a fin de mes no queda en al menos el doble de su costo.') })),
       h('div', { class: 'card' }, h('h2', { text: L('Where we stand this month', 'Dónde estamos este mes') }), strip),
@@ -282,10 +286,15 @@
           h('label', { class: 'f', for: 'try-type' }, L('One-time or monthly', 'Único o mensual'), tType)),
         result, h('div', { style: 'margin-top:10px' }, saveBtn)),
       h('h2', { class: 'muted', style: 'margin:18px 0 8px;font-size:14px', text: L('My list: planned purchases and commitments', 'Mi lista: compras y compromisos planeados') }),
+      h('div', { class: 'bud-bar' }, h('button', { class: 'btn', type: 'button', text: '+ ' + L('Add a line', 'Agregar una línea'), onclick: addLine }), h('span', { class: 'muted small', text: L('To remove one, use the ✕ at the start of its row (press twice).', 'Para quitar una, usa la ✕ al inicio de su fila (púlsala dos veces).') })),
       h('div', { class: 'scroll' }, tbl),
-      h('p', { class: 'muted small', text: L('Marking a line "Bought" subtracts it from the cash available. Do not also log it as spending on the Log page.', 'Marcar una línea como "Comprado" la resta del efectivo disponible. No la registres además como gasto en la página Registro.') }));
+      h('p', { class: 'muted small', text: L('Marking a line "Bought" subtracts it from the cash available. Do not also log it as spending on the Log page. A line with final verdict "No" is left out of the projection; "Leave for next month" moves it to next month.', 'Marcar una línea como "Comprado" la resta del efectivo disponible. No la registres además como gasto en la página Registro. Una línea con veredicto final "No" sale de la proyección; "Dejar para el próximo mes" la mueve al mes siguiente.') }));
     tName.value = eph.tryName; tCost.value = eph.tryCost; tCur.value = eph.tryCur; tType.value = eph.tryType;
 
+    function addLine() {
+      var id = newId('d'); pendingFocus = id;
+      save('decisions/' + id, { name: { en: 'New purchase', es: 'Nueva compra' }, cost: 0, cur: 'COP', type: 'one', status: 'plan', month: thisMonth(), outcome: 'pending', boughtAt: 0 }, 'set');
+    }
     function makeRow(id) {
       var P = 'decisions/' + id, f = {};
       f.name = txtField(function (d) { return nm(d.name); }, function (v) { save(P, { name: { en: v, es: v } }); }, 'c-name');
@@ -293,14 +302,18 @@
       f.cur = selField(CURS, function (d) { return d.cur; }, function (v) { save(P, { cur: v }); });
       f.type = selField(function () { return [['one', L('One-time', 'Único')], ['monthly', L('Monthly', 'Mensual')]]; }, function (d) { return d.type; }, function (v) { save(P, { type: v }); });
       f.status = selField(function () { return [['plan', L('Plan', 'Planeado')], ['bought', L('Bought', 'Comprado')]]; }, function (d) { return d.status; }, function (v) { save(P, { status: v, boughtAt: v === 'bought' ? Date.now() : 0 }); });
-      f.outcome = selField(function () { return [['pending', L('Pending', 'Pendiente')], ['go', L('Go ahead', 'Hacerlo')], ['wait', L('Wait', 'Esperar')], ['drop', L('Dropped', 'Descartado')]]; }, function (d) { return d.outcome || 'pending'; }, function (v) { save(P, { outcome: v, outAt: Date.now() }); });
+      f.outcome = selField(function () { return [['pending', L('Pending', 'Pendiente')], ['go', L('Yes', 'Sí')], ['drop', 'No'], ['wait', L('Leave for next month', 'Dejar para el próximo mes')]]; }, function (d) { return d.outcome || 'pending'; }, function (v) {
+        var p = { outcome: v, outAt: Date.now() };
+        if (v === 'wait') { var cur = (state.decs.get(id) || {}).month || thisMonth(), nx = nextMonthKey(); if (cur < nx) { p.month = nx; toast(L('Moved to next month.', 'Movido al próximo mes.')); } }
+        save(P, p);
+      });
       f.outNote = txtField(function (d) { return d.outNote || ''; }, function (v) { save(P, { outNote: v }); }, 'c-note', L('Why / when', 'Por qué / cuándo'));
       f.month = monthField(function (d) { return d.month || thisMonth(); }, function (v) { save(P, { month: v }); });
       var cop = h('span', { class: 'ro' }), verd = h('td'), room = h('span', { class: 'ro' }), msg = h('td', { class: 'small c-msg' });
       var td = function (cls, c) { return h('td', { class: cls || '' }, c); };
-      var tr = h('tr', null, td('c-name', f.name.el), td('c-amt', f.cost.el), td('c-cur', f.cur.el), td('c-sel', f.type.el), td('c-sel', f.status.el), td('c-mon', f.month.el), td('n', cop), verd, td('n', room), msg, td('c-sel', f.outcome.el), td('c-note', f.outNote.el), td('c-del', delBtn(function () { save(P, null, 'delete'); })));
+      var tr = h('tr', null, td('c-del', delBtn(function () { save(P, null, 'delete'); })), td('c-name', f.name.el), td('c-amt', f.cost.el), td('c-cur', f.cur.el), td('c-mon', f.month.el), verd, td('c-sel c-fin', f.outcome.el), td('c-sel', f.type.el), td('c-sel', f.status.el), td('n', cop), td('n', room), msg, td('c-note', f.outNote.el));
       return {
-        tr: tr, sync: function (d, x) {
+        tr: tr, name: f.name, sync: function (d, x) {
           Object.keys(f).forEach(function (k) { f[k].sync(d); });
           cop.textContent = fmt(x.cop); verd.replaceChildren(chip(x.v.code));
           room.textContent = x.v.code === 'B' ? '–' : (x.v.headroom >= 0 ? '+' : '') + fmt(x.v.headroom);
@@ -319,6 +332,7 @@
         rows.forEach(function (r, id) { if (!ids.has(id)) { r.tr.remove(); rows.delete(id); } });
         c.decs.forEach(function (x) { var r = rows.get(x.d.id); if (!r) { r = makeRow(x.d.id); rows.set(x.d.id, r); tb.append(r.tr); } r.sync(x.d, x); });
         if (!c.decs.length) { if (!empty.parentNode) tb.append(empty); } else if (empty.parentNode) empty.remove();
+        if (pendingFocus && rows.get(pendingFocus)) { var r2 = rows.get(pendingFocus); pendingFocus = null; r2.name.el.focus(); r2.name.el.select(); }
         tryNow();
       }
     };
@@ -774,7 +788,7 @@
         var pb2 = h('button', { class: 'btn sec small', type: 'button', text: '🌱 ' + L('Propose a savings plan', 'Proponer plan de ahorro') }); pb2.addEventListener('click', openPlan);
         sav.append(lst, h('p', { style: 'margin:10px 0 0', class: 'small' }, L('Total saving: ', 'Ahorro total: '), h('b', { class: 'mono', text: fmt(c.saving) + ' COP' }), L(' a month. Edit cuts on ', ' al mes. Edita los recortes en '), h('a', { href: '#budget', text: L('Budget', 'Presupuesto') }), '.'), h('div', { style: 'margin-top:10px' }, pb2));
         var oo = h('div', { class: 'card' }, h('h2', { text: L('Planned purchases and commitments', 'Compras y compromisos planeados') })), ol = h('div', { class: 'list' });
-        c.decs.filter(function (x) { return x.d.status !== 'bought'; }).sort(function (a, b) { return (a.d.month || '').localeCompare(b.d.month || ''); }).forEach(function (x) { ol.append(h('div', { class: 'li' }, h('span', null, nm(x.d.name), ' ', chip(x.v.code), x.d.month ? h('div', { class: 'muted small', text: monthLong(x.d.month) }) : null), h('span', { class: 'r', text: fmt(x.cop) }))); });
+        c.decs.filter(function (x) { return x.d.status !== 'bought' && x.d.outcome !== 'drop'; }).sort(function (a, b) { return (a.d.month || '').localeCompare(b.d.month || ''); }).forEach(function (x) { ol.append(h('div', { class: 'li' }, h('span', null, nm(x.d.name), ' ', chip(x.v.code), x.d.month ? h('div', { class: 'muted small', text: monthLong(x.d.month) }) : null), h('span', { class: 'r', text: fmt(x.cop) }))); });
         if (!ol.childNodes.length) ol.append(h('div', { class: 'empty', text: L('Nothing planned.', 'Nada planeado.') }));
         oo.append(ol, h('p', { style: 'margin:10px 0 0' }, h('a', { href: '#decide', class: 'link', text: L('Open Decide →', 'Abrir Decidir →') })));
         nodes.push(h('div', { class: 'grid g2', style: 'margin-top:14px' }, sav, oo));
@@ -932,6 +946,7 @@
     d.addEventListener('change', function () { set(d.value); });
     return { el: d, sync: function (it) { if (document.activeElement !== d) d.value = get(it) || ''; } };
   }
+  function nextMonthKey() { var n = new Date(); n = new Date(n.getFullYear(), n.getMonth() + 1, 1); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); }
   function thisMonth() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
   function buildMe() {
     var gRows = new Map(), tRows = new Map(), td = function (c, k) { return h('td', { class: c || '' }, k); };

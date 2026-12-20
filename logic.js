@@ -123,13 +123,13 @@
 
   /* ---- Projection: next 12 months, in four quarters. One-off decisions carry a month ("YYYY-MM"). ---- */
   function ym(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
-  function project(c, nowMs) {
+  function project(c, nowMs, hasCash) {
     var now = new Date(nowMs || Date.now()), cur = ym(now), sel = c.sel;
     var costNow = c.total, costPlan = c.total - c.saving;
     function plansFor(key, first) {
       var one = 0, mon = 0, names = [];
       c.decs.forEach(function (x) {
-        if (x.d.status === 'bought') return;
+        if (x.d.status === 'bought' || x.d.outcome === 'drop') return;
         var m = x.d.month || cur; if (m < cur) m = cur;
         if (x.d.type === 'monthly') { if (m <= key) mon += x.cop; }
         else if (m === key) { one += x.cop; names.push(x.d); }
@@ -137,7 +137,7 @@
       return { one: one, mon: mon, names: names };
     }
     var p0 = plansFor(cur, true);
-    var start = c.available - p0.one;               // cash at the end of this month, after planned one-offs this month
+    var start = hasCash ? c.available - p0.one : 0;  // without real cash the line starts at zero and shows only what builds up
     var months = [{ key: cur, label: new Date(now.getFullYear(), now.getMonth(), 1), current: true, income: null, one: p0.one, names: p0.names, cashNow: start, cashPlan: start }];
     var cashNow = start, cashPlan = start;
     for (var i = 1; i <= 12; i++) {
