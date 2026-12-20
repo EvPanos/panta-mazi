@@ -172,20 +172,20 @@
       gnInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') gnInput.blur(); });
       var gDesc = h('span', { class: 'gdesc', text: info[1] });
       var head = h('tr', { class: 'grp' }, h('td', { colspan: 14 }, gnInput, gDesc));
-      var subCop = h('td', { class: 'n mono' }), subPct = h('td', { class: 'n mono' }), subSav = h('td', { class: 'n mono' });
+      var subCop = h('td', { class: 'n mono' }), subPct = h('td', { class: 'n mono pctc' }), subSav = h('td', { class: 'n mono' });
       var sub = h('tr', { class: 'sub' }, h('td', { colspan: 8, text: L('Subtotal', 'Subtotal') }), subCop, subPct, h('td'), subSav, h('td', { colspan: 2 }));
       var add = h('tr', { class: 'addrow' }, h('td', { colspan: 14 }, h('button', { class: 'link', type: 'button', text: '+ ' + L('Add a line to ', 'Agregar una línea a ') + info[0], onclick: function () { addItem(g); } })));
       var tb = h('tbody', null, head, sub, add);
       gb[g] = { tb: tb, head: head, subCop: subCop, subPct: subPct, subSav: subSav, gn: gnInput, gd: gDesc };
       tbl.append(tb);
     });
-    var totCop = h('td', { class: 'n mono' }), totPct = h('td', { class: 'n mono' }), totSav = h('td', { class: 'n mono' });
+    var totCop = h('td', { class: 'n mono' }), totPct = h('td', { class: 'n mono pctc' }), totSav = h('td', { class: 'n mono' });
     tbl.append(h('tfoot', null, h('tr', { class: 'sub' }, h('td', { colspan: 8, text: L('TOTAL MONTHLY COSTS', 'TOTAL COSTOS MENSUALES') }), totCop, totPct, h('td'), totSav, h('td', { colspan: 2 }))));
     var note = h('p', { class: 'muted small' }, L('Type a number or a shortcut like 650k or 1.5M. Leave Low and High empty for a fixed amount; fill both for a range (the cost level on Setup picks Low, Mid or High). Cut % empty = the tier default.', 'Escribe un número o un atajo como 650k o 1.5M. Deja Bajo y Alto vacíos para un monto fijo; llena ambos para un rango (el nivel de costo en Ajustes elige Bajo, Medio o Alto). % recorte vacío = el del nivel.'));
     var grpSel = h('select', { class: 'bud-grp', 'aria-label': L('Group', 'Grupo') }, GROUPOPTS().map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
     var el = h('section', null,
       h('div', { class: 'page-title' }, h('h1', { text: L('Budget', 'Presupuesto') }), h('p', { id: 'b-sub' })),
-      h('div', { class: 'bud-bar' }, h('span', { text: L('Add a cost to:', 'Agregar un gasto a:') }), grpSel, h('button', { class: 'btn', type: 'button', text: '+ ' + L('Add a cost', 'Agregar un gasto'), onclick: function () { addItem(grpSel.value); } }), h('span', { class: 'muted small', text: L('To remove one, use the ✕ at the start of its row (press twice).', 'Para quitar uno, usa la ✕ al inicio de su fila (púlsala dos veces).') })),
+      h('div', { class: 'bud-bar' }, h('span', { text: L('Add a cost to:', 'Agregar un gasto a:') }), grpSel, h('button', { class: 'btn', type: 'button', text: '+ ' + L('Add a cost', 'Agregar un gasto'), onclick: function () { addItem(grpSel.value); } }), h('button', { class: 'ghost', type: 'button', id: 'bud-more', text: L('Show range and % columns', 'Ver columnas de rango y %'), onclick: function (e) { var on = tbl.classList.toggle('more'); e.target.textContent = on ? L('Hide range and % columns', 'Ocultar columnas de rango y %') : L('Show range and % columns', 'Ver columnas de rango y %'); } }), h('span', { class: 'muted small', text: L('To remove one, use the ✕ at the start of its row (press twice).', 'Para quitar uno, usa la ✕ al inicio de su fila (púlsala dos veces).') })),
       h('div', { class: 'scroll' }, tbl), note);
 
     function addItem(g) {
@@ -206,7 +206,7 @@
       f.cut = numField(function (i) { return i.cut == null ? '' : plain(i.cut * 100); }, function (v) { save(P, { cut: v == null ? null : v / 100 }); }, { nullable: true, cls: 'c-cut', noconv: true });
       f.note = txtField(function (i) { return nm(i.note); }, function (v) { save(P, { note: { en: v, es: v } }); }, 'c-note');
       var cop = h('span', { class: 'ro' }), pct = h('span', { class: 'ro' }), sav = h('span', { class: 'ro' });
-      var tr = h('tr', null, cell('c-del', delBtn(function () { save(P, null, 'delete'); })), cell('c-name', f.name.el), cell('c-cur', f.cur.el), cell('c-amt', f.amt.el), cell('c-rng', f.lo.el), cell('c-rng', f.hi.el), cell('c-tier', f.tier.el), cell('c-grp', f.grp.el),
+      var tr = h('tr', { class: 'ir' }, cell('c-del', delBtn(function () { save(P, null, 'delete'); })), cell('c-name', f.name.el), cell('c-cur', f.cur.el), cell('c-amt', f.amt.el), cell('c-rng', f.lo.el), cell('c-rng', f.hi.el), cell('c-tier', f.tier.el), cell('c-grp', f.grp.el),
         cell('n', cop), cell('n', pct), cell('c-cut', f.cut.el), cell('n', sav), cell('c-note', f.note.el));
       return {
         tr: tr, name: f.name,
