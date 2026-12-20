@@ -4,7 +4,7 @@
   --accent:#9a4f35; --accent-ink:#ffffff; --accent-soft:#f6e6df;
   --good:#17794a; --good-bg:#e0f3e8; --warn:#8f5a00; --warn-bg:#fcefcf; --bad:#b3261e; --bad-bg:#fbe1de;
   --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
-  --r:10px; --logo:url(logo-light.png?v=3);
+  --r:10px; --logo:url(logo-light.png?v=5);
   --g1:#b4583a; --g2:#0097a8; --g3:#8c3f98; --g4:#b88a10; --g5:#3a66c4;
   --banner:linear-gradient(135deg,#fff3ec 0%,#f9dfd2 58%,#f4cdb9 100%); --glow:rgba(244,184,150,.38); --glow2:rgba(236,190,200,.30);
   --ill-sun:#f6c874; --ill-hill2:#f2dacd; --ill-hill1:#e7c0a9; --ill-wall:#fff7ef; --ill-roof:#b4583a; --ill-door:#8c4a35; --ill-win:#ffdf9a;
@@ -13,7 +13,7 @@
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#15110f; --surface:#1f1815; --ink:#f3ebe6; --muted:#b3a199; --line:#3a2d27; --field:#17120f;
-  --accent:#d9987a; --accent-ink:#2a120a; --accent-soft:#3a241c; --logo:url(logo-dark.png?v=3);
+  --accent:#d9987a; --accent-ink:#2a120a; --accent-soft:#3a241c; --logo:url(logo-dark.png?v=5);
   --g1:#d07a58; --g2:#17a2b2; --g3:#9a6bd9; --g4:#c29420; --g5:#5588e8;
   --banner:linear-gradient(135deg,#2b1d18 0%,#3a2520 60%,#4a2e25 100%); --glow:rgba(217,152,122,.16); --glow2:rgba(190,120,140,.10);
   --ill-sun:#e9b457; --ill-hill2:#3b2b27; --ill-hill1:#2e211d; --ill-wall:#5c473d; --ill-roof:#d07a58; --ill-door:#33231e; --ill-win:#ffd88a;
@@ -21,7 +21,7 @@
   --good:#58c78c; --good-bg:#16352a; --warn:#e8b54f; --warn-bg:#3a2e12; --bad:#ff8c82; --bad-bg:#3d1c1a; color-scheme:dark;}}
 :root[data-theme="dark"]{
   --bg:#15110f; --surface:#1f1815; --ink:#f3ebe6; --muted:#b3a199; --line:#3a2d27; --field:#17120f;
-  --accent:#d9987a; --accent-ink:#2a120a; --accent-soft:#3a241c; --logo:url(logo-dark.png?v=3);
+  --accent:#d9987a; --accent-ink:#2a120a; --accent-soft:#3a241c; --logo:url(logo-dark.png?v=5);
   --g1:#d07a58; --g2:#17a2b2; --g3:#9a6bd9; --g4:#c29420; --g5:#5588e8;
   --banner:linear-gradient(135deg,#2b1d18 0%,#3a2520 60%,#4a2e25 100%); --glow:rgba(217,152,122,.16); --glow2:rgba(190,120,140,.10);
   --ill-sun:#e9b457; --ill-hill2:#3b2b27; --ill-hill1:#2e211d; --ill-wall:#5c473d; --ill-roof:#d07a58; --ill-door:#33231e; --ill-win:#ffd88a;
@@ -275,3 +275,5 @@ td select{text-overflow:ellipsis}
 #lang-btn,#out-btn{white-space:nowrap}
 @media (max-width:760px){.top{flex-wrap:wrap;gap:8px 10px;padding:8px 12px}nav{order:3;flex:1 0 100%;padding-bottom:2px}.tools{margin-left:auto}.brand-sub{display:none}.sync{display:none}}
 .card p a{color:var(--accent)}
+.card .lead{font-size:1.02rem;font-weight:600;color:var(--text,inherit)}
+.pw{display:flex;gap:8px;align-items:stretch}.pw input{flex:1;min-width:0}.pw-eye{border:1px solid var(--line,#ccc);background:transparent;color:inherit;border-radius:10px;padding:0 14px;font:inherit;cursor:pointer}
