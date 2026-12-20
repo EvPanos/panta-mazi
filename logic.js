@@ -110,10 +110,10 @@
     var available = projected - bought;
     var mult = cfg.mult || 2;
     // one-time purchases already planned for this month (or overdue) that are not bought and not dropped: they WILL leave the account
-    var curKey = ym(new Date(nowMs)), committed = 0, committedList = [];
+    var curKey = ym(new Date(nowMs)), committed = 0, committedList = [], seasonNow = 0;
     decs.forEach(function (x) {
       x.commit = false;
-      if (x.d.type !== 'monthly' && x.d.status !== 'bought' && x.d.outcome === 'go' && (x.d.month || curKey) <= curKey) { x.commit = true; committed += x.cop; committedList.push(x); }
+      if (x.d.type !== 'monthly' && x.d.status !== 'bought' && x.d.outcome === 'go' && (x.d.month || curKey) <= curKey) { x.commit = true; committed += x.cop; committedList.push(x); if (x.d.kind) seasonNow += x.cop; }
     });
     var pending = 0;
     decs.forEach(function (x) { if (x.d.type !== 'monthly' && x.d.status !== 'bought' && (x.d.outcome || 'pending') === 'pending' && (x.d.month || curKey) <= curKey) pending += x.cop; });
@@ -124,7 +124,7 @@
       r: r, rows: rows, total: total, saving: saving, after: total - saving, groups: groups, tiers: tiers,
       lowTotal: lowTotal, highTotal: highTotal, fixedCop: fixedCop, scenarios: scenarios, sel: sel,
       cash: cash, billsPaid: billsPaid, billsDue: billsDue, projected: projected, bought: bought,
-      available: available, committed: committed, pending: pending, committedList: committedList, real: real, maxPurchase: maxPurchase, mult: mult, decs: decs,
+      available: available, committed: committed, seasonNow: seasonNow, pending: pending, committedList: committedList, real: real, maxPurchase: maxPurchase, mult: mult, decs: decs,
       fx: { netEur: eurInc - eurCosts, netUsd: usdInc + sel.commUsd - usdCosts, eurCosts: eurCosts, usdCosts: usdCosts }
     };
   }
@@ -132,19 +132,19 @@
 
   /* ---- Projection: next 12 months, in four quarters. One-off decisions carry a month ("YYYY-MM"). ---- */
   function ym(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
-  function project(c, nowMs, hasCash, emergPct) {
-    emergPct = emergPct == null ? 0.5 : emergPct;
+  function project(c, nowMs, hasCash, emergPct, contPct) {
+    emergPct = emergPct == null ? 0.5 : emergPct; contPct = contPct || 0;
     var now = new Date(nowMs || Date.now()), cur = ym(now), sel = c.sel;
     var costNow = c.total, costPlan = c.total - c.saving;
     function plansFor(key, first) {
-      var one = 0, mon = 0, names = [];
+      var one = 0, mon = 0, names = [], season = 0, sNames = [], other = 0, oNames = [];
       c.decs.forEach(function (x) {
         if (x.d.status === 'bought' || x.d.outcome === 'drop') return;
         var m = x.d.month || cur; if (m < cur) m = cur;
         if (x.d.type === 'monthly') { if (m <= key) mon += x.cop; }
-        else if (m === key) { one += x.cop; names.push(x.d); }
+        else if (m === key) { one += x.cop; names.push(x.d); if (x.d.kind) { season += x.cop; sNames.push(x); } else { other += x.cop; oNames.push(x); } }
       });
-      return { one: one, mon: mon, names: names };
+      return { one: one, mon: mon, names: names, season: season, seasonNames: sNames, other: other, otherNames: oNames };
     }
     var p0 = plansFor(cur, true);
     var start = hasCash ? c.available - p0.one : 0;  // without real cash the line starts at zero and shows only what builds up
@@ -152,13 +152,14 @@
     var cashNow = start, cashPlan = start, emerg = 0;
     for (var i = 1; i <= 12; i++) {
       var d = new Date(now.getFullYear(), now.getMonth() + i, 1), key = ym(d), p = plansFor(key);
-      var netNow = sel.income - costNow - p.one - p.mon, netPlan = sel.income - costPlan - p.one - p.mon;
+      var contNow = costNow * contPct, cont = costPlan * contPct;
+      var netNow = sel.income - costNow - p.one - p.mon - contNow, netPlan = sel.income - costPlan - p.one - p.mon - cont;
       cashNow += netNow; cashPlan += netPlan; if (netPlan > 0) emerg += netPlan * emergPct;
-      months.push({ key: key, label: d, income: sel.income, cost: costNow, costPlan: costPlan, one: p.one, mon: p.mon, names: p.names, netNow: netNow, netPlan: netPlan, cashNow: cashNow, cashPlan: cashPlan, emerg: emerg });
+      months.push({ key: key, label: d, income: sel.income, cost: costNow, costPlan: costPlan, one: p.one, mon: p.mon, cont: cont, season: p.season, seasonNames: p.seasonNames, other: p.other, otherNames: p.otherNames, names: p.names, netNow: netNow, netPlan: netPlan, cashNow: cashNow, cashPlan: cashPlan, emerg: emerg });
     }
     var quarters = [0, 1, 2, 3].map(function (q) {
       var ms = months.slice(1 + q * 3, 4 + q * 3), sum = function (k) { return ms.reduce(function (a, m) { return a + m[k]; }, 0); };
-      return { n: q + 1, from: ms[0].label, to: ms[2].label, income: sum('income'), cost: sum('costPlan'), costNow: sum('cost'), one: sum('one') + sum('mon'), net: sum('netPlan'), netNow: sum('netNow'), cashNow: ms[2].cashNow, cashPlan: ms[2].cashPlan, emerg: ms[2].emerg, months: ms };
+      return { n: q + 1, from: ms[0].label, to: ms[2].label, income: sum('income'), cost: sum('costPlan'), costNow: sum('cost'), one: sum('one') + sum('mon') + sum('cont'), net: sum('netPlan'), netNow: sum('netNow'), cashNow: ms[2].cashNow, cashPlan: ms[2].cashPlan, emerg: ms[2].emerg, months: ms };
     });
     return { months: months, quarters: quarters, start: start };
   }
@@ -183,6 +184,24 @@
     return { rows: list, goal: goal, save: save, maxTotal: c.total - save, bal0: bal0, bal1: bal1, shortfall: Math.max(0, goal - bal1), changed: list.filter(function (x) { return x.changed; }).length };
   }
 
-  var api = { project: project, proposePlan: proposePlan, compute: compute, verdict: verdict, parseAmt: parseAmt, rates: rates, costFactor: costFactor, incFactor: incFactor, GROUPS: GROUPS, TIERS: TIERS };
+
+  /* ---- Prediction for the next month: what comes in, what goes out, what is left, and what to do about it ---- */
+  function forecast(c, items, pj, o) {
+    o = o || {};
+    var mult = o.mult || c.mult || 2, m = pj.months[1], m2 = pj.months[2], m3 = pj.months[3];
+    var lumps = m.one + m.mon, need = lumps + m.cont, short = Math.max(0, -m.netPlan);
+    var lowInc = c.scenarios.reduce(function (a, s) { return Math.min(a, s.income); }, Infinity), worst = m.netPlan - (m.income - lowInc);
+    var cuts = [], remain = 0;
+    if (short > 0 && m.income > 0) {
+      var pl = proposePlan(c, items, need / m.income);
+      cuts = pl.rows.filter(function (x) { return x.changed; }).map(function (x) { return { it: x.it, extra: x.cop * (x.cut1 - x.cut0), cut: x.cut1 }; }).sort(function (a, b) { return b.extra - a.extra; });
+      remain = pl.shortfall;
+    }
+    var later = m.otherNames.filter(function (x) { return x.cop > 0 && (x.d.outcome || 'pending') === 'pending' && m.cashPlan < mult * x.cop; });
+    var tone = (m.netPlan < 0 || m.cashPlan < 0) ? 'bad' : (worst < 0 ? 'warn' : 'good');
+    return { m: m, m2: m2, m3: m3, lumps: lumps, need: need, short: short, worst: worst, lowInc: lowInc, cuts: cuts, remain: remain, later: later, tone: tone, emerg: m.netPlan > 0 ? m.netPlan * (o.emergPct == null ? 0.5 : o.emergPct) : 0 };
+  }
+
+  var api = { forecast: forecast, project: project, proposePlan: proposePlan, compute: compute, verdict: verdict, parseAmt: parseAmt, rates: rates, costFactor: costFactor, incFactor: incFactor, GROUPS: GROUPS, TIERS: TIERS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BrainLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);

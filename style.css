@@ -4,7 +4,7 @@
   --accent:#9a4f35; --accent-ink:#ffffff; --accent-soft:#f6e6df;
   --good:#17794a; --good-bg:#e0f3e8; --warn:#8f5a00; --warn-bg:#fcefcf; --bad:#b3261e; --bad-bg:#fbe1de;
   --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
-  --r:10px; --logo:url(logo-light.png?v=18);
+  --r:10px; --logo:url(logo-light.png?v=20);
   --g1:#b4583a; --g2:#0097a8; --g3:#8c3f98; --g4:#b88a10; --g5:#3a66c4;
   --banner:linear-gradient(135deg,#fff3ec 0%,#f9dfd2 58%,#f4cdb9 100%); --glow:rgba(244,184,150,.38); --glow2:rgba(236,190,200,.30);
   --ill-sun:#f6c874; --ill-hill2:#f2dacd; --ill-hill1:#e7c0a9; --ill-wall:#fff7ef; --ill-roof:#b4583a; --ill-door:#8c4a35; --ill-win:#ffdf9a;
@@ -13,7 +13,7 @@
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#15110f; --surface:#1f1815; --ink:#f3ebe6; --muted:#b3a199; --line:#3a2d27; --field:#17120f;
-  --accent:#d9987a; --accent-ink:#2a120a; --accent-soft:#3a241c; --logo:url(logo-dark.png?v=18);
+  --accent:#d9987a; --accent-ink:#2a120a; --accent-soft:#3a241c; --logo:url(logo-dark.png?v=20);
   --g1:#d07a58; --g2:#17a2b2; --g3:#9a6bd9; --g4:#c29420; --g5:#5588e8;
   --banner:linear-gradient(135deg,#2b1d18 0%,#3a2520 60%,#4a2e25 100%); --glow:rgba(217,152,122,.16); --glow2:rgba(190,120,140,.10);
   --ill-sun:#e9b457; --ill-hill2:#3b2b27; --ill-hill1:#2e211d; --ill-wall:#5c473d; --ill-roof:#d07a58; --ill-door:#33231e; --ill-win:#ffd88a;
@@ -21,7 +21,7 @@
   --good:#58c78c; --good-bg:#16352a; --warn:#e8b54f; --warn-bg:#3a2e12; --bad:#ff8c82; --bad-bg:#3d1c1a; color-scheme:dark;}}
 :root[data-theme="dark"]{
   --bg:#15110f; --surface:#1f1815; --ink:#f3ebe6; --muted:#b3a199; --line:#3a2d27; --field:#17120f;
-  --accent:#d9987a; --accent-ink:#2a120a; --accent-soft:#3a241c; --logo:url(logo-dark.png?v=18);
+  --accent:#d9987a; --accent-ink:#2a120a; --accent-soft:#3a241c; --logo:url(logo-dark.png?v=20);
   --g1:#d07a58; --g2:#17a2b2; --g3:#9a6bd9; --g4:#c29420; --g5:#5588e8;
   --banner:linear-gradient(135deg,#2b1d18 0%,#3a2520 60%,#4a2e25 100%); --glow:rgba(217,152,122,.16); --glow2:rgba(190,120,140,.10);
   --ill-sun:#e9b457; --ill-hill2:#3b2b27; --ill-hill1:#2e211d; --ill-wall:#5c473d; --ill-roof:#d07a58; --ill-door:#33231e; --ill-win:#ffd88a;
@@ -313,3 +313,17 @@ table.bud td.c-name{width:30%}table.bud td.c-note{width:22%}
 .fam-hint{flex:1 0 100%;text-align:center;font-size:12px;color:var(--muted)}
 @media (max-width:760px){.fam{gap:10px 14px;padding:0 10px 18px}.fam-b .ph{width:68px}}
 @media (max-width:760px){.fam{flex-wrap:nowrap;gap:8px;padding:0 6px 16px;justify-content:space-between}.fam-b .ph{width:min(70px,18vw)}.fam-hint{display:none}.banner .chip{white-space:normal}}
+
+/* seasonal tab + forecast card */
+.ideas{display:flex;flex-direction:column;gap:12px}
+.idea-m>b{display:block;font-size:13px;margin:0 0 6px}
+.idea-row{display:flex;flex-wrap:wrap;gap:8px}
+.idea{font:inherit;font-size:13px;padding:7px 12px;border-radius:999px;border:1px solid var(--line,#e6d9d0);background:var(--card,#fff);color:inherit;cursor:pointer}
+.idea:hover,.idea:focus-visible{border-color:currentColor;outline:none}
+.idea.sur{border-style:dashed}
+.fc-h{font-size:14px;margin:16px 0 6px}
+.fc-ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.fc-mini{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.fc-m{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line,#e6d9d0);border-radius:12px}
+.fc-m b{font-size:13px}.fc-m .mono{font-size:16px}
+@media (max-width:560px){.fc-mini{grid-template-columns:1fr}}

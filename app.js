@@ -328,12 +328,104 @@
         strip.replaceChildren(s(L('Cash today', 'Efectivo hoy'), fmt(c.cash)), s(L('+ Confirmed income to come', '+ Ingreso confirmado por llegar'), fmt(state.cfg.confirmed || 0)),
           s(L('− Bills still due', '− Cuentas por pagar'), fmt(c.billsDue)), s(L('− Reserve', '− Reserva'), fmt(state.cfg.reserve || 0)), s(L('− Already bought', '− Ya comprado'), fmt(c.bought)),
           s(L('= Available', '= Disponible'), fmt(c.available)), s(L('Biggest purchase now', 'Mayor compra ahora'), fmt(c.maxPurchase)));
-        var ids = new Set(c.decs.map(function (x) { return x.d.id; }));
+        var dl = c.decs.filter(function (x) { return !x.d.kind; }), ids = new Set(dl.map(function (x) { return x.d.id; }));
         rows.forEach(function (r, id) { if (!ids.has(id)) { r.tr.remove(); rows.delete(id); } });
-        c.decs.forEach(function (x) { var r = rows.get(x.d.id); if (!r) { r = makeRow(x.d.id); rows.set(x.d.id, r); tb.append(r.tr); } r.sync(x.d, x); });
-        if (!c.decs.length) { if (!empty.parentNode) tb.append(empty); } else if (empty.parentNode) empty.remove();
+        dl.forEach(function (x) { var r = rows.get(x.d.id); if (!r) { r = makeRow(x.d.id); rows.set(x.d.id, r); tb.append(r.tr); } r.sync(x.d, x); });
+        if (!dl.length) { if (!empty.parentNode) tb.append(empty); } else if (empty.parentNode) empty.remove();
         if (pendingFocus && rows.get(pendingFocus)) { var r2 = rows.get(pendingFocus); pendingFocus = null; r2.name.el.focus(); r2.name.el.select(); }
         tryNow();
+      }
+    };
+  }
+
+  /* ---------- SEASONAL AND SURPRISE COSTS ---------- */
+  var SEASON_IDEAS = {
+    1: [['School supplies', 'Útiles escolares'], ['Tuition, fees and uniforms', 'Matrícula, pensión y uniformes'], ['Vehicle tax', 'Impuesto del carro'], ['Back-to-routine groceries', 'Mercado de regreso a la rutina']],
+    2: [['Valentine\'s Day', 'San Valentín'], ['Car papers (SOAT, inspection)', 'Papeles del carro (SOAT, revisión)'], ['Birthdays this month', 'Cumpleaños del mes']],
+    3: [['Holy Week trip', 'Viaje de Semana Santa'], ['Birthdays this month', 'Cumpleaños del mes'], ['Home maintenance', 'Mantenimiento de la casa']],
+    4: [['Easter outing', 'Paseo de Semana Santa'], ['Birthdays this month', 'Cumpleaños del mes']],
+    5: [['Mother\'s Day', 'Día de la Madre'], ['Birthdays this month', 'Cumpleaños del mes']],
+    6: [['Father\'s Day', 'Día del Padre'], ['Mid-year holidays', 'Vacaciones de mitad de año'], ['Birthdays this month', 'Cumpleaños del mes']],
+    7: [['Mid-year holidays', 'Vacaciones de mitad de año'], ['School supplies (second term)', 'Útiles (segundo semestre)'], ['Birthdays this month', 'Cumpleaños del mes']],
+    8: [['School fees and supplies', 'Pensión y útiles del colegio'], ['Birthdays this month', 'Cumpleaños del mes']],
+    9: [['Love and Friendship day', 'Amor y amistad'], ['Birthdays this month', 'Cumpleaños del mes']],
+    10: [['Halloween costumes and sweets', 'Disfraces y dulces de Halloween'], ['Birthdays this month', 'Cumpleaños del mes']],
+    11: [['Black Friday (decide before)', 'Black Friday (decide antes)'], ['Christmas shopping starts', 'Empiezan las compras de Navidad'], ['Birthdays this month', 'Cumpleaños del mes']],
+    12: [['Christmas dinner groceries', 'Mercado de la cena de Navidad'], ['New Year\'s Eve dinner', 'Cena de Año Nuevo'], ['Christmas gifts', 'Regalos de Navidad'], ['New clothes for the holidays', 'Estrenos de fin de año'], ['Family get-together', 'Reunión familiar'], ['Year-end trip or outing', 'Viaje o paseo de fin de año']]
+  };
+  var SURPRISE_IDEAS = [['Car repair', 'Arreglo del carro'], ['Vet emergency for Feta', 'Urgencia del veterinario de Feta'], ['Home repair', 'Reparación en la casa'], ['Medicines or doctor', 'Medicinas o médico'], ['Appliance broke', 'Se dañó un electrodoméstico'], ['Phone or laptop repair', 'Arreglo del celular o computador']];
+  function buildSeason() {
+    var rows = new Map(), pendingFocus = null;
+    var sumBox = h('div', { class: 'strip' }), ideas = h('div', { class: 'ideas' });
+    var contIn = h('input', { type: 'number', min: '0', max: '30', step: '0.5', class: 'num', id: 'cont-pct', 'aria-label': L('Cushion for surprises, percent of costs', 'Colchón para imprevistos, porcentaje de los costos') });
+    var contInfo = h('p', { class: 'muted small', style: 'margin:8px 0 0' });
+    contIn.addEventListener('change', function () { var v = parseFloat(String(contIn.value).replace(',', '.')); if (isNaN(v) || v < 0) v = 0; if (v > 30) v = 30; contIn.value = String(v); save('config/main', { contPct: v / 100 }); toast(L('Saved.', 'Guardado.')); });
+    function addLine(name, key, kind) {
+      var id = newId('s'); pendingFocus = id;
+      save('decisions/' + id, { name: { en: name[0], es: name[1] }, cost: 0, cur: 'COP', type: 'one', status: 'plan', month: key, outcome: 'go', kind: kind, boughtAt: 0 }, 'set');
+    }
+    function makeRow(id) {
+      var P = 'decisions/' + id, f = {};
+      f.name = txtField(function (d) { return nm(d.name); }, function (v) { save(P, { name: { en: v, es: v } }); }, 'c-name');
+      f.cost = numField(function (d) { return plain(d.cost || 0); }, function (v) { save(P, { cost: v }); }, { cls: 'c-amt', cur: function (d) { return d.cur; } });
+      f.cur = selField(CURS, function (d) { return d.cur; }, function (v) { save(P, { cur: v }); });
+      f.kind = selField(function () { return [['season', L('Seasonal', 'Temporada')], ['surprise', L('Surprise', 'Imprevisto')]]; }, function (d) { return d.kind || 'season'; }, function (v) { save(P, { kind: v }); });
+      f.month = monthField(function (d) { return d.month || thisMonth(); }, function (v) { save(P, { month: v }); });
+      f.status = selField(function () { return [['plan', L('To pay', 'Por pagar')], ['bought', L('Paid', 'Pagado')]]; }, function (d) { return d.status === 'bought' ? 'bought' : 'plan'; }, function (v) { save(P, { status: v, boughtAt: v === 'bought' ? Date.now() : 0 }); });
+      var cop = h('span', { class: 'ro' }), msg = h('td', { class: 'small c-msg' });
+      var td = function (cls, c) { return h('td', { class: cls || '' }, c); };
+      var tr = h('tr', null, td('c-del', delBtn(function () { save(P, null, 'delete'); })), td('c-name', f.name.el), td('c-sel', f.kind.el), td('c-mon', f.month.el), td('c-amt', f.cost.el), td('c-cur', f.cur.el), td('c-sel', f.status.el), td('n', cop), msg);
+      return {
+        tr: tr, f: f, sync: function (d, x) {
+          Object.keys(f).forEach(function (k) { f[k].sync(d); });
+          cop.textContent = fmt(x.cop);
+          msg.textContent = !(d.cost > 0) ? L('Type the amount.', 'Escribe el monto.') : d.status === 'bought' ? L('Paid: already taken out of your cash.', 'Pagado: ya salió de tu efectivo.') : L('Counts in the month it is paid.', 'Cuenta en el mes en que se paga.');
+        }
+      };
+    }
+    var heads = ['', L('What', 'Qué'), L('Type', 'Tipo'), L('Month', 'Mes'), L('Amount', 'Monto'), L('Cur.', 'Mon.'), L('Status', 'Estado'), L('In COP', 'En COP'), L('Note', 'Nota')];
+    var tb = h('tbody'), empty = h('tr', null, h('td', { colspan: 9, class: 'empty', text: L('Nothing yet. Tap an idea above, or add a line.', 'Nada todavía. Toca una idea de arriba o agrega una línea.') }));
+    var tbl = h('table', { class: 'wide', style: 'min-width:1100px' }, h('thead', null, h('tr', null, heads.map(function (t, i) { return h('th', { class: i === 7 ? 'n' : '', text: t }); }))), tb);
+    var el = h('section', null,
+      h('div', { class: 'page-title' }, h('h1', { text: L('Seasonal and surprise costs', 'Gastos de temporada e imprevistos') }), h('p', { text: L('The costs that are not in the monthly budget: Christmas dinner, school, a car repair. They count in your available cash and in the forecast.', 'Los gastos que no están en el presupuesto mensual: la cena de Navidad, el colegio, un arreglo del carro. Cuentan en tu disponible y en la predicción.') })),
+      h('div', { class: 'card' }, h('h2', { text: L('Coming up, month by month', 'Lo que viene, mes a mes') }), sumBox),
+      h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', { text: L('Ideas for the coming months', 'Ideas para los próximos meses') }), h('p', { class: 'muted small', style: 'margin:0 0 8px', text: L('Tap one to add it, then type how much it will cost.', 'Toca una para agregarla y escribe cuánto va a costar.') }), ideas),
+      h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', { text: L('Cushion for surprises', 'Colchón para imprevistos') }),
+        h('div', { class: 'try' }, h('label', { class: 'f', for: 'cont-pct' }, L('Percent of monthly costs', 'Porcentaje de los costos del mes'), contIn)), contInfo),
+      h('h2', { class: 'muted', style: 'margin:18px 0 8px;font-size:14px', text: L('My list', 'Mi lista') }),
+      h('div', { class: 'bud-bar' }, h('button', { class: 'btn', type: 'button', text: '+ ' + L('Add a line', 'Agregar una línea'), onclick: function () { addLine(['New cost', 'Nuevo gasto'], thisMonth(), 'season'); } }), h('span', { class: 'muted small', text: L('To remove one, use the ✕ at the start of its row (press twice).', 'Para quitar una, usa la ✕ al inicio de su fila (dos veces).') })),
+      h('div', { class: 'scroll' }, tbl),
+      h('p', { class: 'muted small', text: L('Marking a line “Paid” takes it out of your cash. Do not also log it as spending on the Log page.', 'Marcar una línea como «Pagado» la resta de tu efectivo. No la registres además como gasto en la página Registro.') }));
+    return {
+      el: el,
+      sync: function () {
+        var c = state.calc, cfg = state.cfg, list = c.decs.filter(function (x) { return x.d.kind; });
+        var ids = new Set(list.map(function (x) { return x.d.id; }));
+        rows.forEach(function (r, id) { if (!ids.has(id)) { r.tr.remove(); rows.delete(id); } });
+        list.forEach(function (x) { var r = rows.get(x.d.id); if (!r) { r = makeRow(x.d.id); rows.set(x.d.id, r); tb.append(r.tr); } r.sync(x.d, x); });
+        if (!list.length) { if (!empty.parentNode) tb.append(empty); } else if (empty.parentNode) empty.remove();
+        if (pendingFocus && rows.get(pendingFocus)) { var r2 = rows.get(pendingFocus); pendingFocus = null; var inp = r2.f.cost.el.tagName === 'INPUT' ? r2.f.cost.el : r2.f.cost.el.querySelector('input'); if (inp) { inp.focus(); inp.select(); } }
+        // by month
+        var by = {}, open = list.filter(function (x) { return x.d.status !== 'bought' && x.d.outcome !== 'drop'; });
+        open.forEach(function (x) { var k = x.d.month || thisMonth(); by[k] = (by[k] || 0) + x.cop; });
+        var ks = Object.keys(by).sort(), tot = open.reduce(function (a, x) { return a + x.cop; }, 0);
+        sumBox.replaceChildren.apply(sumBox, ks.length ? ks.map(function (k) { return h('div', null, h('span', { text: cap(monthLong(k)) }), h('b', { text: fmt(by[k]) })); }).concat([h('div', null, h('span', { text: L('Total still to pay', 'Total por pagar') }), h('b', { text: fmt(tot) }))]) : [h('span', { class: 'muted', text: L('Nothing listed yet.', 'Nada anotado todavía.') })]);
+        // ideas for this month and the next three
+        var have = new Set(list.map(function (x) { return (x.d.month || '') + '|' + nm(x.d.name).toLowerCase(); })), now = new Date(), out = [];
+        for (var i = 0; i < 4; i++) {
+          (function (i) {
+            var d = new Date(now.getFullYear(), now.getMonth() + i, 1), key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+            var chips = (SEASON_IDEAS[d.getMonth() + 1] || []).filter(function (n) { return !have.has(key + '|' + L(n[0], n[1]).toLowerCase()); }).map(function (n) {
+              return h('button', { type: 'button', class: 'idea', text: '+ ' + L(n[0], n[1]), onclick: function () { addLine(n, key, 'season'); } });
+            });
+            if (chips.length) out.push(h('div', { class: 'idea-m' }, h('b', { text: cap(monthLong(key)) }), h('div', { class: 'idea-row' }, chips)));
+          })(i);
+        }
+        var key0 = thisMonth(), sur = SURPRISE_IDEAS.map(function (n) { return h('button', { type: 'button', class: 'idea sur', text: '+ ' + L(n[0], n[1]), onclick: function () { addLine(n, key0, 'surprise'); } }); });
+        out.push(h('div', { class: 'idea-m' }, h('b', { text: L('Surprises (add when they happen, or plan for the risk)', 'Imprevistos (agrégalos cuando pasen, o prevé el riesgo)') }), h('div', { class: 'idea-row' }, sur)));
+        ideas.replaceChildren.apply(ideas, out);
+        if (document.activeElement !== contIn) contIn.value = String(Math.round((cfg.contPct || 0) * 1000) / 10);
+        contInfo.textContent = L('Every month, from next month on, ' + fmt(c.after * (cfg.contPct || 0)) + ' COP is counted as money for surprises. It shows up in the forecast and the 12-month projection, not in today\'s available cash. Set 0 to turn it off.', 'Cada mes, desde el mes que viene, se cuentan ' + fmt(c.after * (cfg.contPct || 0)) + ' COP como plata para sorpresas. Aparece en la predicción y en la proyección a doce meses, no en el disponible de hoy. Pon 0 para quitarlo.');
       }
     };
   }
@@ -581,38 +673,43 @@
     '<path class="arm shirt-a" d="M285,100 L303,132"/><path class="arm dress" d="M322,108 L303,132"/><path class="arm dress" d="M358,108 L380,134"/><path class="arm shirt-b" d="M399,108 L380,134"/><path class="arm shirt-a" d="M239,100 L231,142"/><path class="arm shirt-b" d="M441,108 L462,152"/>',
     '<circle class="skin" cx="303" cy="132" r="5.5"/><circle class="skin" cx="380" cy="134" r="5.5"/><circle class="skin" cx="231" cy="143" r="5.5"/><circle class="skin" cx="462" cy="153" r="5.5"/>',
     '<rect class="pants" x="245" y="148" width="15" height="64" rx="6"/><rect class="pants" x="264" y="148" width="15" height="64" rx="6"/><rect class="shirt-a" x="238" y="92" width="48" height="62" rx="16"/>',
-    '<circle class="skin" cx="262" cy="72" r="19"/><path class="hair-a" d="M243,70 C243,50 281,50 281,70 C275,60 252,60 243,70Z"/>',
+    '<circle class="skin" cx="262" cy="72" r="19"/><path class="hair-a" id="hr-panos" d="M243,70 C243,50 281,50 281,70 C275,60 252,60 243,70Z"/>',
     '<rect class="skin" x="334" y="168" width="9" height="44" rx="4"/><rect class="skin" x="346" y="168" width="9" height="44" rx="4"/><path class="dress" d="M322,104 Q340,98 358,104 L372,172 L308,172Z"/>',
-    '<circle class="skin" cx="340" cy="84" r="18"/><path class="hair-b" d="M321,86 C318,60 362,60 359,86 C360,102 354,112 350,116 C354,96 352,76 340,74 C330,76 326,96 330,116 C324,108 321,98 321,86Z"/>',
+    '<circle class="skin" cx="340" cy="84" r="18"/><path class="hair-b" id="hr-isa" d="M321,86 C318,60 362,60 359,86 C360,102 354,112 350,116 C354,96 352,76 340,74 C330,76 326,96 330,116 C324,108 321,98 321,86Z"/>',
     '<rect class="pants" x="410" y="152" width="14" height="60" rx="6"/><rect class="pants" x="426" y="152" width="14" height="60" rx="6"/><rect class="shirt-b" x="399" y="102" width="42" height="56" rx="15"/>',
-    '<circle class="skin" cx="420" cy="82" r="17.5"/><path class="hair-a" d="M402,80 C402,58 438,58 438,80 C432,70 410,70 402,80Z"/>',
+    '<circle class="skin" cx="420" cy="82" r="17.5"/><path class="hair-a" id="hr-nico" d="M402,80 C402,58 438,58 438,80 C432,70 410,70 402,80Z"/>',
     '<g class="dog"><ellipse cx="490" cy="192" rx="24" ry="13"/><circle cx="515" cy="178" r="11"/><path d="M505,170 L500,160 L511,166Z"/><path d="M524,172 L532,166 L529,178Z"/><rect x="472" y="198" width="7" height="15" rx="3"/><rect x="500" y="198" width="7" height="15" rx="3"/><path d="M466,186 C455,178 456,168 462,162" fill="none" stroke-width="6" stroke-linecap="round"/><circle class="dog-spot" cx="486" cy="188" r="6"/><circle class="dog-nose" cx="525" cy="180" r="2.6"/></g>',
     '</g>',
     '<g class="hearts"><path transform="translate(300 40)" d="' + HEART + '"/><path transform="translate(362 24) scale(.8)" d="' + HEART + '"/><path transform="translate(414 48) scale(.6)" d="' + HEART + '"/></g>',
     '</svg>'
   ].join('');
 
+  /* the four faces: centre and radius of each photo in the scene (viewBox 560 x 240) */
   var FAMILY = [
-    { key: 'panos', name: 'Panos', svg: '<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#f3d9cc"/><path d="M14 100c2-24 18-34 36-34s34 10 36 34z" fill="#d97b5c"/><circle cx="50" cy="42" r="19" fill="#e2b393"/><path d="M31 38c1-14 11-20 20-20s17 6 18 20c-5-7-12-9-19-9s-14 2-19 9z" fill="#2c2420"/></svg>' },
-    { key: 'isa', name: 'Isa', svg: '<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#f6dfe4"/><path d="M30 44c-2-18 8-28 20-28s22 10 20 28l4 40H26z" fill="#4a2f27"/><path d="M14 100c2-22 16-32 36-32s34 10 36 32z" fill="#d98a9b"/><circle cx="50" cy="44" r="17" fill="#e8bfa5"/></svg>' },
-    { key: 'nico', name: 'Nico', svg: '<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#dbe6f0"/><path d="M14 100c2-24 18-34 36-34s34 10 36 34z" fill="#6a97c4"/><circle cx="50" cy="42" r="18" fill="#e2b393"/><path d="M32 40c0-14 8-22 19-22s17 8 17 22c-4-6-10-8-18-8s-13 2-18 8z" fill="#241d19"/></svg>' },
-    { key: 'feta', name: 'Feta', svg: '<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#f4e3cc"/><path d="M24 30l6 26-14-4z M76 30l-6 26 14-4z" fill="#b8793e"/><ellipse cx="50" cy="56" rx="28" ry="26" fill="#d19a5c"/><ellipse cx="50" cy="66" rx="13" ry="10" fill="#f0d8b4"/><circle cx="40" cy="50" r="3.4" fill="#2c2420"/><circle cx="60" cy="50" r="3.4" fill="#2c2420"/><ellipse cx="50" cy="61" rx="4.5" ry="3.2" fill="#2c2420"/></svg>' }
+    { key: 'panos', name: 'Panos', cx: 262, cy: 68, r: 27, hair: 'hr-panos' },
+    { key: 'isa', name: 'Isa', cx: 340, cy: 79, r: 26, hair: 'hr-isa' },
+    { key: 'nico', name: 'Nico', cx: 420, cy: 78, r: 25, hair: 'hr-nico' },
+    { key: 'feta', name: 'Feta', cx: 515, cy: 176, r: 20, hair: null }
   ];
-  function familyPhotos() {
-    var wrap = h('div', { class: 'fam' }), any = false;
-    FAMILY.forEach(function (m) {
-      var url = state.family && state.family[m.key], ph = h('span', { class: 'ph' });
-      if (url) { ph.append(h('img', { src: url, alt: m.name })); } else { ph.innerHTML = m.svg; any = true; }
-      var b = h('button', { type: 'button', class: 'fam-b', title: L('Change photo of ', 'Cambiar la foto de ') + m.name, 'aria-label': L('Change photo of ', 'Cambiar la foto de ') + m.name }, ph, h('span', { class: 'fn', text: m.name }));
-      b.addEventListener('click', function () { openPhoto({ key: m.key, name: m.name }); });
-      wrap.append(b);
-    });
-    if (any) wrap.append(h('span', { class: 'fam-hint', text: L('Tap a picture to put a real photo.', 'Toca un dibujo para poner una foto real.') }));
-    return wrap;
-  }
   function familyScene() {
     var d = document.createElement('span'); d.className = 'scene';
-    d.innerHTML = SCENE.replace('__ALT__', L('A happy family with their dog in front of their home', 'Una familia feliz con su perro frente a su casa'));
+    var extra = '', any = false;
+    FAMILY.forEach(function (m) {
+      var url = state.family && state.family[m.key];
+      if (url) {
+        extra += '<clipPath id="fcp-' + m.key + '"><circle cx="' + m.cx + '" cy="' + m.cy + '" r="' + m.r + '"/></clipPath>' +
+          '<image href="' + url + '" x="' + (m.cx - m.r) + '" y="' + (m.cy - m.r) + '" width="' + (2 * m.r) + '" height="' + (2 * m.r) + '" preserveAspectRatio="xMidYMid slice" clip-path="url(#fcp-' + m.key + ')"/>' +
+          '<circle cx="' + m.cx + '" cy="' + m.cy + '" r="' + m.r + '" fill="none" stroke="#fff" stroke-width="3"/>';
+      } else any = true;
+      extra += '<circle class="face-hit" data-k="' + m.key + '" cx="' + m.cx + '" cy="' + m.cy + '" r="' + (m.r + 4) + '" fill="transparent" style="cursor:pointer"><title>' + L('Change photo of ', 'Cambiar la foto de ') + m.name + '</title></circle>';
+    });
+    d.innerHTML = SCENE.replace('__ALT__', L('A happy family with their dog in front of their home', 'Una familia feliz con su perro frente a su casa')).replace('</svg>', extra + '</svg>');
+    FAMILY.forEach(function (m) { if (state.family && state.family[m.key] && m.hair) { var hp = d.querySelector('#' + m.hair); if (hp) hp.style.display = 'none'; } });
+    d.querySelectorAll('.face-hit').forEach(function (c) {
+      var m = FAMILY.filter(function (x) { return x.key === c.getAttribute('data-k'); })[0];
+      c.addEventListener('click', function () { openPhoto({ key: m.key, name: m.name }); });
+    });
+    d.setAttribute('data-any', any ? '1' : '0');
     return d;
   }
   var GEMO = { house: '🏡', isa: '💞', panos: '🧑', life: '✈️', eleni: '🌸' };
@@ -623,6 +720,8 @@
     return (n < 0 ? '−' : '') + s;
   }
   function monthShort(d) { return d.toLocaleDateString(lang() === 'es' ? 'es-CO' : 'en-US', { month: 'short' }).replace('.', ''); }
+  function monthName(d) { var t = d.toLocaleDateString(lang() === 'es' ? 'es-CO' : 'en-US', { month: 'long' }); return lang() === 'es' ? t : cap(t); }
+  function cap(t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) : t; }
   function monthLong(ymv) { var p = (ymv || '').split('-'); if (p.length < 2) return ''; return new Date(+p[0], +p[1] - 1, 1).toLocaleDateString(lang() === 'es' ? 'es-CO' : 'en-US', { month: 'long', year: 'numeric' }); }
 
   function donut(c) {
@@ -742,7 +841,7 @@
         var first = ((state.profile && state.profile.name) || '').split(' ')[0];
         var mood = c.real >= 0 ? ['good', '🌿 ' + L('We are doing well this month', 'Vamos bien este mes')] : c.real + c.saving >= 0 ? ['warn', '🧡 ' + L('The month only closes if we follow the savings plan', 'El mes solo cierra si cumplimos el plan de ahorro')] : ['bad', '🌧️ ' + L('This month does not add up yet: we must cut and postpone', 'Este mes todavía no cuadra: hay que recortar y postergar')];
         nodes.push(h('div', { class: 'banner' }, h('div', { class: 'banner-txt' }, h('h1', { text: greet + (first ? ', ' + first : '') }), h('p', { class: 'tag', text: L('Always together. This is how our month looks.', 'Siempre juntos. Así se ve nuestro mes.') }),
-          h('span', { class: 'chip ' + mood[0], text: mood[1] }), h('p', { class: 'muted small', style: 'margin:10px 0 0', text: L('Planning with: ', 'Planeando con: ') + nm(sc && sc.name) + ' · ' + L('cost level ', 'nivel de costo ') + levelName(cfg.level) })), familyPhotos()));
+          h('span', { class: 'chip ' + mood[0], text: mood[1] }), h('p', { class: 'muted small', style: 'margin:10px 0 0', text: L('Planning with: ', 'Planeando con: ') + nm(sc && sc.name) + ' · ' + L('cost level ', 'nivel de costo ') + levelName(cfg.level) }), h('p', { class: 'muted small', style: 'margin:6px 0 0', text: L('Tap a face to put a real photo.', 'Toca una cara para poner una foto real.') })), familyScene()));
         if (!(cfg.cashBase || 0) && !state.log.size) nodes.push(h('div', { class: 'notice' }, L('The app does not know yet how much money you have today or which bills are already paid, so the red numbers are not real. Type your cash on ', 'La app aún no sabe cuánta plata tienes hoy ni qué cuentas ya pagaste, así que los números en rojo no son reales. Escribe tu efectivo en '), h('a', { href: '#setup', text: L('Setup', 'Ajustes') }), L('.', '.')));
         if (state.profile && state.profile.role === 'owner' && window.PM_SEED && !state.items.size) {
           var sb = h('button', { class: 'btn', type: 'button', text: L('Load my existing family numbers', 'Cargar mis números familiares existentes') });
@@ -790,7 +889,7 @@
             h('div', { class: 'big' + (c.real < 0 ? ' neg' : '') }, (c.real < 0 ? '−' : '') + fmt(Math.abs(c.real)), h('span', { class: 'unit', text: 'COP' })),
             h('p', { class: 'muted small', style: 'margin:6px 0 0', text: c.real >= 0 ? L('After the bills of the month and the reserve, this is what is left.', 'Después de las cuentas del mes y la reserva, esto es lo que queda.') : L('After the bills of the month and the reserve, this is what is missing.', 'Después de las cuentas del mes y la reserva, esto es lo que falta.') }),
             h('div', { class: 'calc' },
-              [[L('Money we have today', 'Plata que tenemos hoy'), c.cash, 1], [L('Money still to arrive this month', 'Plata que todavía llega este mes'), cfg.confirmed || 0, 1], [L('Monthly bills still to pay', 'Cuentas del mes por pagar'), c.billsDue, -1], [L('Purchases you approved this month', 'Compras que aprobaste este mes'), c.committed + c.bought, -1], [L('Reserve we do not touch', 'Reserva que no se toca'), cfg.reserve || 0, -1]].filter(function (r) { return r[1]; }).map(function (r) { return h('div', { class: 'crow' }, h('span', { text: (r[2] > 0 ? '+ ' : '− ') + r[0] }), h('span', { class: 'mono', text: fmt(r[1]) })); }),
+              [[L('Money we have today', 'Plata que tenemos hoy'), c.cash, 1], [L('Money still to arrive this month', 'Plata que todavía llega este mes'), cfg.confirmed || 0, 1], [L('Monthly bills still to pay', 'Cuentas del mes por pagar'), c.billsDue, -1], [L('Seasonal and surprise costs this month', 'Gastos de temporada e imprevistos de este mes'), c.seasonNow, -1], [L('Purchases you approved this month', 'Compras que aprobaste este mes'), c.committed - c.seasonNow + c.bought, -1], [L('Reserve we do not touch', 'Reserva que no se toca'), cfg.reserve || 0, -1]].filter(function (r) { return r[1]; }).map(function (r) { return h('div', { class: 'crow' }, h('span', { text: (r[2] > 0 ? '+ ' : '− ') + r[0] }), h('span', { class: 'mono', text: fmt(r[1]) })); }),
               h('div', { class: 'crow tot' }, h('span', { text: L('= Available', '= Disponible') }), h('span', { class: 'mono' + (c.real < 0 ? ' neg' : ''), text: (c.real < 0 ? '−' : '') + fmt(Math.abs(c.real)) }))),
             c.pending > 0 ? h('p', { class: 'muted small', style: 'margin:8px 0 0', text: L('Not counted: ' + fmt(c.pending) + ' in purchases still waiting for your decision on the Decide tab.', 'No cuenta: ' + fmt(c.pending) + ' en compras que todavía esperan tu decisión en la pestaña Decidir.') }) : null,
             h('div', { class: 'close-gap' }, h('b', { text: L('Proposed budget, with the changes', 'Presupuesto propuesto, con los cambios') }),
@@ -801,6 +900,47 @@
             h('div', { class: 'status-line' }, h('span', { class: 'chip ' + (c.maxPurchase > 0 ? 'good' : 'bad'), text: c.maxPurchase > 0 ? L('Passes the rule', 'Pasa la regla') : L('No new purchases', 'Sin compras nuevas') }),
               h('span', { class: 'muted small', text: L('Rule: keep at least ' + mult + '× the cost.', 'Regla: quedar con al menos ' + mult + '× el costo.') })),
             (c.real < 0 ? h('p', { class: 'muted small', style: 'margin:8px 0 0', text: L('This month is in the red, so no new purchases yet.', 'Este mes está en rojo, así que todavía no se aprueban compras nuevas.') }) : null), h('p', { style: 'margin:10px 0 0' }, h('a', { href: '#decide', class: 'link', text: L('Check a purchase →', 'Revisar una compra →') })))));
+        // prediction for next month
+        (function () {
+          var hasC = !!(cfg.cashBase) || state.log.size > 0, pctE = cfg.emergPct == null ? 0.5 : cfg.emergPct;
+          var pjF = BL.project(c, Date.now(), hasC, pctE, cfg.contPct), f = BL.forecast(c, Array.from(state.items.values()), pjF, { emergPct: pctE, mult: mult });
+          var m = f.m, mn = monthName(m.label), mn2 = monthName(f.m2.label), mnx = monthName(new Date(m.label.getFullYear(), m.label.getMonth() + 1, 1)), net = m.netPlan;
+          var tone = f.tone, lines = [], rows = [];
+          var headTxt = net < 0 ? L(cap(mn) + ' does not add up yet: ' + fmt(-net) + ' short.', cap(mn) + ' todavía no cuadra: faltan ' + fmt(-net) + '.')
+            : m.cashPlan < 0 ? L(cap(mn) + ' adds up, but you would end up using the reserve.', cap(mn) + ' cuadra, pero terminarías usando la reserva.')
+              : tone === 'warn' ? L(cap(mn) + ' adds up, but it depends on the commissions.', cap(mn) + ' cuadra, pero depende de las comisiones.')
+                : L(cap(mn) + ' closes with ' + fmt(net) + ' to spare.', cap(mn) + ' cierra y sobran ' + fmt(net) + '.');
+          rows.push([L('Money that comes in', 'Plata que entra'), m.income, 1]);
+          rows.push([L('Monthly costs, following the plan', 'Costos del mes, cumpliendo el plan'), m.costPlan, -1]);
+          if (m.season > 0) rows.push([L('Seasonal costs: ', 'Gastos de temporada: ') + m.seasonNames.map(function (x) { return nm(x.d.name); }).join(', '), m.season, -1]);
+          if (m.other + m.mon > 0) rows.push([L('Planned purchases and commitments', 'Compras y compromisos planeados'), m.other + m.mon, -1]);
+          rows.push([L('Cushion for surprises (' + Math.round((cfg.contPct || 0) * 100) + '%)', 'Colchón para imprevistos (' + Math.round((cfg.contPct || 0) * 100) + '%)'), m.cont, -1]);
+          // recommendations
+          if (f.short > 0) {
+            var top3 = f.cuts.slice(0, 3).map(function (x) { return nm(x.it.name) + ' −' + fmt(x.extra); });
+            lines.push(L('To make ' + mn + ' add up, about ' + fmt(f.short) + ' has to be cut or postponed.' + (top3.length ? ' The easiest cuts: ' + top3.join(', ') + '.' : '') + (f.remain > 0 ? ' Even so ' + fmt(f.remain) + ' would still be missing, so leave a purchase for later or bring in more income.' : ''),
+              'Para que ' + mn + ' cuadre hay que recortar o postergar unos ' + fmt(f.short) + '.' + (top3.length ? ' Lo más fácil de recortar: ' + top3.join(', ') + '.' : '') + (f.remain > 0 ? ' Aun así faltarían ' + fmt(f.remain) + ': deja alguna compra para más adelante o consigue más ingreso.' : '')));
+          }
+          f.later.forEach(function (x) { lines.push(L('Leave “' + nm(x.d.name) + '” for ' + mnx + ': ' + mn + ' would end with ' + fmt(m.cashPlan) + ' and the rule asks for at least ' + mult + '× its cost (' + fmt(mult * x.cop) + ').', 'Deja «' + nm(x.d.name) + '» para ' + mnx + ': ' + mn + ' terminaría con ' + fmt(m.cashPlan) + ' y la regla pide al menos ' + mult + '× su costo (' + fmt(mult * x.cop) + ').')); });
+          if (m.season > 0) lines.push(L('You already listed ' + fmt(m.season) + ' of seasonal costs for ' + mn + '. Start setting that money aside now.', 'Ya anotaste ' + fmt(m.season) + ' de gastos de temporada para ' + mn + '. Empieza a apartar esa plata desde ahora.'));
+          else lines.push(L('No seasonal costs are listed for ' + mn + ' yet. Check the ideas on the Seasonal tab so nothing catches you by surprise.', 'Todavía no hay gastos de temporada para ' + mn + '. Mira las ideas en la pestaña Temporada para que nada te sorprenda.'));
+          if (f.worst < 0 && net >= 0) lines.push(L('Careful: with no commissions (base pay only) ' + mn + ' would end at ' + fmt(f.worst) + '.', 'Ojo: si no hay comisiones (solo el sueldo base), ' + mn + ' quedaría en ' + fmt(f.worst) + '.'));
+          if (net > 0 && m.cashPlan >= 0) lines.push(L('If it goes as planned, put ' + fmt(f.emerg) + ' into the emergency account.', 'Si sale como está planeado, aparta ' + fmt(f.emerg) + ' para la cuenta de emergencias.'));
+          if (!(cfg.confirmed > 0) && !(cfg.cashBase || 0)) lines.push(L('Type your cash and confirmed income on Setup so this forecast uses real numbers.', 'Escribe tu efectivo y tu ingreso confirmado en Ajustes para que esta predicción use números reales.'));
+          var mini = h('div', { class: 'fc-mini' }, [f.m, f.m2, f.m3].map(function (x, i) {
+            return h('div', { class: 'fc-m' }, h('b', { text: cap(monthName(x.label)) }), h('span', { class: 'mono ' + (x.netPlan < 0 ? 'neg' : 'pos'), text: (x.netPlan > 0 ? '+' : '') + fmt(x.netPlan) }), h('small', { class: 'muted', text: L('cash at the end ', 'efectivo al final ') + fmt(x.cashPlan) }));
+          }));
+          nodes.push(h('div', { class: 'card fc', style: 'margin-top:14px' },
+            h('h2', { text: '🔮 ' + L('How ' + mn + ' looks', 'Cómo viene ' + mn) }),
+            h('p', { style: 'margin:0 0 10px' }, h('span', { class: 'chip ' + tone, text: headTxt })),
+            h('div', { class: 'calc' }, rows.map(function (r) { return h('div', { class: 'crow' }, h('span', { text: r[0] }), h('span', { class: 'mono', text: (r[2] < 0 ? '−' : '') + fmt(r[1]) })); }),
+              h('div', { class: 'crow tot' }, h('span', { text: L('= Left over or short in ' + mn, '= Sobra o falta en ' + mn) }), h('span', { class: 'mono' + (net < 0 ? ' neg' : ''), text: (net < 0 ? '−' : '') + fmt(Math.abs(net)) })),
+              h('div', { class: 'crow' }, h('span', { text: L('Cash at the end of ' + mn + ' if it goes like this', 'Efectivo a fin de ' + mn + ' si sale así') }), h('span', { class: 'mono' + (m.cashPlan < 0 ? ' neg' : ''), text: (m.cashPlan < 0 ? '−' : '') + fmt(Math.abs(m.cashPlan)) }))),
+            h('h3', { class: 'fc-h', text: L('What I recommend', 'Qué te recomiendo') }),
+            h('ul', { class: 'small fc-ul' }, lines.map(function (t) { return h('li', { text: t }); })),
+            h('h3', { class: 'fc-h', text: L('And the months after', 'Y los meses que siguen') }), mini,
+            h('p', { class: 'muted small', style: 'margin:10px 0 0' }, L('Uses the scenario “', 'Usa el escenario «') + nm(sc && sc.name) + L('” and today\'s costs. ', '» y los costos de hoy. '), h('a', { href: '#season', class: 'link', text: L('Add seasonal costs →', 'Agregar gastos de temporada →') }))));
+        })();
         var tile = function (label, v, sub, cls) { return h('div', { class: 'card tile' }, h('div', { class: 'label', text: label }), h('div', { class: 'val ' + (cls || ''), text: fmt(v) }), h('div', { class: 'sub', text: sub })); };
         var planBtn = h('button', { class: 'btn small', type: 'button', text: '🌱 ' + L('Propose a savings plan', 'Proponer plan de ahorro') }); planBtn.addEventListener('click', openPlan);
         var t4 = tile(L('Left over with the savings plan', 'Lo que sobra con el plan de ahorro'), c.sel.balAfter, usd(c.sel.balAfter), c.sel.balAfter < 0 ? 'neg' : 'pos');
@@ -830,7 +970,7 @@
         // emergency account
         (function () {
           var pct = cfg.emergPct == null ? 0.5 : cfg.emergPct, left = c.sel.balAfter, mo = left > 0 ? left * pct : 0;
-          var p12 = BL.project(c, Date.now(), !!(cfg.cashBase) || state.log.size > 0, pct), tot = p12.months[p12.months.length - 1].emerg || 0;
+          var p12 = BL.project(c, Date.now(), !!(cfg.cashBase) || state.log.size > 0, pct, cfg.contPct), tot = p12.months[p12.months.length - 1].emerg || 0;
           nodes.push(h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', { text: '🛟 ' + L('Emergency account', 'Cuenta de emergencias') }),
             h('p', { style: 'margin:0 0 6px' }, left > 0
               ? L('Each month, of the ' + fmt(left) + ' that is left with the savings plan, ' + Math.round(pct * 100) + '% goes into a separate account: ', 'Cada mes, de los ' + fmt(left) + ' que sobran con el plan de ahorro, el ' + Math.round(pct * 100) + '% se aparta en una cuenta aparte: ')
@@ -839,16 +979,16 @@
             h('p', { class: 'muted small', style: 'margin:0', text: L('In twelve months that adds up to ' + fmt(tot) + ' COP. You can change the percentage on Setup.', 'En doce meses eso suma ' + fmt(tot) + ' COP. Puedes cambiar el porcentaje en Ajustes.') })));
         })();
         // projection
-        var pj = BL.project(c, Date.now(), !!(cfg.cashBase) || state.log.size > 0, cfg.emergPct == null ? 0.5 : cfg.emergPct);
+        var pj = BL.project(c, Date.now(), !!(cfg.cashBase) || state.log.size > 0, cfg.emergPct == null ? 0.5 : cfg.emergPct, cfg.contPct);
         var q = h('tbody');
         pj.quarters.forEach(function (qq) {
           q.append(h('tr', null, h('td', null, h('b', { text: L('Q', 'T') + qq.n }), h('span', { class: 'muted small', text: ' ' + monthShort(qq.from) + '–' + monthShort(qq.to) })), h('td', { class: 'n mono', text: fmt(qq.income) }), h('td', { class: 'n mono', text: fmt(qq.cost) }), h('td', { class: 'n mono', text: qq.one ? '−' + fmt(qq.one) : '–' }),
             h('td', { class: 'n mono ' + (qq.net < 0 ? 'neg' : 'pos'), text: (qq.net > 0 ? '+' : '') + fmt(qq.net) }), h('td', { class: 'n mono ' + (qq.cashPlan < 0 ? 'neg' : ''), text: fmt(qq.cashPlan) }), h('td', { class: 'n mono', text: fmt(qq.emerg) })));
         });
-        var qt = h('table', null, h('thead', null, h('tr', null, [L('Quarter', 'Trimestre'), L('Comes in', 'Entra'), L('Goes out (with the plan)', 'Sale (con el plan)'), L('One-time expenses', 'Gastos únicos'), L('Left over or short', 'Sobra o falta'), L('Money saved up by the end', 'Plata acumulada al final'), L('Of that, set aside for emergencies', 'De eso, aparte para emergencias')].map(function (t, i) { return h('th', { class: i ? 'n' : '', text: t }); }))), q);
+        var qt = h('table', null, h('thead', null, h('tr', null, [L('Quarter', 'Trimestre'), L('Comes in', 'Entra'), L('Goes out (with the plan)', 'Sale (con el plan)'), L('One-time expenses and surprises', 'Gastos únicos e imprevistos'), L('Left over or short', 'Sobra o falta'), L('Money saved up by the end', 'Plata acumulada al final'), L('Of that, set aside for emergencies', 'De eso, aparte para emergencias')].map(function (t, i) { return h('th', { class: i ? 'n' : '', text: t }); }))), q);
         var legend = h('div', { class: 'legend' }, h('span', null, h('i', { class: 'sw plan' }), L('If we follow the savings plan', 'Si seguimos el plan de ahorro')), h('span', null, h('i', { class: 'sw now' }), L('If we keep spending the same', 'Si seguimos gastando igual')), h('span', null, h('i', { class: 'sw dia' }), L('One-time expense', 'Gasto único')));
         nodes.push(h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', { text: '📈 ' + L('The next twelve months, by quarter', 'Los próximos doce meses, por trimestre') }), h('p', { class: 'lead', style: 'margin:0 0 8px', text: (function () { var q1 = pj.quarters[0]; return L('From January to March, with the savings plan, ', 'De enero a marzo, con el plan de ahorro, ') + (q1.net >= 0 ? L('we have ' + fmt(q1.net) + ' left over.', 'nos sobran ' + fmt(q1.net) + '.') : L('we are ' + fmt(-q1.net) + ' short.', 'nos faltan ' + fmt(-q1.net) + '.')); })() }), legend, projChart(pj), h('div', { class: 'scroll', style: 'margin-top:10px' }, qt),
-          h('p', { class: 'muted small', style: 'margin:10px 0 0', text: L('Uses the scenario “', 'Usa el escenario «') + nm(sc && sc.name) + L('”, today\'s costs and each one-time expense in its own month (the brakes in January). Cash starts from ', '», los costos de hoy y cada gasto único en su mes (los frenos en enero). El efectivo parte de ') + fmt(pj.start) + L(' at the end of this month.', ' al final de este mes.') + ((cfg.cashBase || 0) ? '' : L(' Your cash on Setup is 0, so type the real figure for a truer projection.', ' Tu efectivo en Ajustes está en 0: escribe la cifra real para una proyección más cierta.')) })));
+          h('p', { class: 'muted small', style: 'margin:10px 0 0', text: L('Uses the scenario “', 'Usa el escenario «') + nm(sc && sc.name) + L('”, today\'s costs and each one-time expense in its own month (the brakes in January), plus a cushion of ' + Math.round((cfg.contPct || 0) * 100) + '% of the costs for surprises. Cash starts from ', '», los costos de hoy y cada gasto único en su mes (los frenos en enero), más un colchón del ' + Math.round((cfg.contPct || 0) * 100) + '% de los costos para imprevistos. El efectivo parte de ') + fmt(pj.start) + L(' at the end of this month.', ' al final de este mes.') + ((cfg.cashBase || 0) ? '' : L(' Your cash on Setup is 0, so type the real figure for a truer projection.', ' Tu efectivo en Ajustes está en 0: escribe la cifra real para una proyección más cierta.')) })));
         // savings + one-offs
         var top = Array.from(state.items.values()).map(function (i) { return { i: i, r: c.rows[i.id] }; }).filter(function (x) { return x.r && x.r.saving > 0; }).sort(function (a, b) { return b.r.saving - a.r.saving; }).slice(0, 8);
         var sav = h('div', { class: 'card' }, h('h2', { text: L('Savings plan: biggest cuts', 'Plan de ahorro: los mayores recortes') })), lst = h('div', { class: 'list' });
@@ -857,7 +997,7 @@
         var pb2 = h('button', { class: 'btn sec small', type: 'button', text: '🌱 ' + L('Propose a savings plan', 'Proponer plan de ahorro') }); pb2.addEventListener('click', openPlan);
         sav.append(lst, h('p', { style: 'margin:10px 0 0', class: 'small' }, L('Total saving: ', 'Ahorro total: '), h('b', { class: 'mono', text: fmt(c.saving) + ' COP' }), L(' a month. Edit cuts on ', ' al mes. Edita los recortes en '), h('a', { href: '#budget', text: L('Budget', 'Presupuesto') }), '.'), h('div', { style: 'margin-top:10px' }, pb2));
         var oo = h('div', { class: 'card' }, h('h2', { text: L('Planned purchases and commitments', 'Compras y compromisos planeados') })), ol = h('div', { class: 'list' });
-        c.decs.filter(function (x) { return x.d.status !== 'bought' && x.d.outcome !== 'drop'; }).sort(function (a, b) { return (a.d.month || '').localeCompare(b.d.month || ''); }).forEach(function (x) { ol.append(h('div', { class: 'li' }, h('span', null, nm(x.d.name), ' ', chip(x.v.code), x.d.month ? h('div', { class: 'muted small', text: monthLong(x.d.month) }) : null), h('span', { class: 'r', text: fmt(x.cop) }))); });
+        c.decs.filter(function (x) { return x.d.status !== 'bought' && x.d.outcome !== 'drop'; }).sort(function (a, b) { return (a.d.month || '').localeCompare(b.d.month || ''); }).forEach(function (x) { ol.append(h('div', { class: 'li' }, h('span', null, nm(x.d.name), ' ', x.d.kind ? h('span', { class: 'chip', text: x.d.kind === 'surprise' ? L('surprise', 'imprevisto') : L('seasonal', 'temporada') }) : chip(x.v.code), x.d.month ? h('div', { class: 'muted small', text: monthLong(x.d.month) }) : null), h('span', { class: 'r', text: fmt(x.cop) }))); });
         if (!ol.childNodes.length) ol.append(h('div', { class: 'empty', text: L('Nothing planned.', 'Nada planeado.') }));
         oo.append(ol, h('p', { style: 'margin:10px 0 0' }, h('a', { href: '#decide', class: 'link', text: L('Open Decide →', 'Abrir Decidir →') })));
         nodes.push(h('div', { class: 'grid g2', style: 'margin-top:14px' }, sav, oo));
@@ -941,7 +1081,7 @@
     var boughtWk = c.decs.filter(function (x) { return x.d.status === 'bought' && (x.d.boughtAt || 0) >= w.s && (x.d.boughtAt || 0) < w.e; });
     if (boughtWk.length) chk(c.available >= 0 ? 'good' : 'warn', L('Purchases', 'Compras'), boughtWk.map(function (x) { return nm(x.d.name); }).join(', ') + (c.available >= 0 ? L(': still within the rule.', ': dentro de la regla.') : L(': the month is now in the red.', ': el mes quedó en rojo.')), c.available >= 0 ? 1 : 0);
     // 6 decisions against the rule
-    var against = c.decs.filter(function (x) { return x.d.outcome === 'go' && x.d.status !== 'bought' && (x.v.code === 'N' || x.v.code === 'W'); });
+    var against = c.decs.filter(function (x) { return !x.d.kind && x.d.outcome === 'go' && x.d.status !== 'bought' && (x.v.code === 'N' || x.v.code === 'W'); });
     if (off === 0 && against.length) chk('warn', L('Decisions', 'Decisiones'), L('You decided to go ahead with ', 'Decidiste hacer ') + against.map(function (x) { return nm(x.d.name); }).join(', ') + L(' although the rule says wait or no.', ' aunque la regla dice esperar o no.'), 0);
     // recommendations
     var next = c.decs.filter(function (x) { return x.d.status !== 'bought' && x.d.type !== 'monthly' && (x.d.month || '') && x.d.month <= (function () { var n = new Date(); n.setMonth(n.getMonth() + 1); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); })(); });
@@ -1375,7 +1515,7 @@
 
   /* ---------- shell ---------- */
   function routesFor() {
-    var r = [['panel', 'Dashboard', 'Panel'], ['budget', 'Budget', 'Presupuesto'], ['decide', 'Decide', 'Decidir'], ['log', 'Log', 'Registro'], ['week', 'Weekly', 'Semana'], ['me', 'Goals', 'Metas'], ['setup', 'Setup', 'Ajustes']];
+    var r = [['panel', 'Dashboard', 'Panel'], ['budget', 'Budget', 'Presupuesto'], ['decide', 'Decide', 'Decidir'], ['season', 'Seasonal', 'Temporada'], ['log', 'Log', 'Registro'], ['week', 'Weekly', 'Semana'], ['me', 'Goals', 'Metas'], ['setup', 'Setup', 'Ajustes']];
     if (state.profile && state.profile.role === 'owner') r.push(['members', 'Members', 'Miembros']);
     return r;
   }
@@ -1394,7 +1534,7 @@
   }
   function buildAll() {
     buildNav();
-    views = { panel: buildPanel(), budget: buildBudget(), decide: buildDecide(), log: buildLog(), week: buildWeek(), me: buildMe(), setup: buildSetup() };
+    views = { panel: buildPanel(), budget: buildBudget(), decide: buildDecide(), season: buildSeason(), log: buildLog(), week: buildWeek(), me: buildMe(), setup: buildSetup() };
     if (state.profile.role === 'owner') views.members = buildMembers();
     var main = $('#view'); main.replaceChildren.apply(main, Object.keys(views).map(function (k) { return views[k].el; }));
     built = true; showRoute(); syncUI();
@@ -1432,7 +1572,7 @@
     c.tierCut = c.tierCut || { ess: 0, fam: 0, flex: 0.15, disc: 0.35 };
     c.incomeLines = c.incomeLines || []; c.scenarios = c.scenarios && c.scenarios.length ? c.scenarios : [{ id: 's0', name: { en: 'Base only', es: 'Solo base' }, insp: 0, conv: 0, avg: 0, pct: 0.0033 }];
     ['usd', 'eur'].forEach(function (k) { if (!c[k]) c[k] = 1; });
-    if (c.emergPct == null) c.emergPct = 0.5; if (c.buffer == null) c.buffer = 0.03; if (c.useBuffer == null) c.useBuffer = true; if (!c.mult) c.mult = 2; if (!c.level) c.level = 'mid';
+    if (c.emergPct == null) c.emergPct = 0.5; if (c.contPct == null) c.contPct = 0.03; if (c.buffer == null) c.buffer = 0.03; if (c.useBuffer == null) c.useBuffer = true; if (!c.mult) c.mult = 2; if (!c.level) c.level = 'mid';
   }
   function refresh() {
     if (!state.profile) return;
