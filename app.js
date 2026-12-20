@@ -1221,6 +1221,44 @@
     });
     var rst = h('button', { class: 'ghost', type: 'button', text: L('Email me a link to reset it', 'Enviarme un correo para cambiarla') });
     rst.addEventListener('click', function () { rst.disabled = true; state.auth.sendPasswordResetEmail(email).then(function () { rst.disabled = false; say(L('Sent to ' + email + '. Check spam too.', 'Enviado a ' + email + '. Revisa también spam.')); }, function (e) { rst.disabled = false; say(authText(e), true); }); });
+    /* export / import my own data (a backup, or a move to another account) */
+    var base = 'users/' + (state.user && state.user.uid) + '/', COLS = ['items', 'decisions', 'log', 'goals', 'tasks'];
+    var expBtn = h('button', { class: 'ghost', type: 'button', text: L('Export my data to a file', 'Exportar mis datos a un archivo') });
+    expBtn.addEventListener('click', function () {
+      expBtn.disabled = true; say(L('Preparing the file…', 'Preparando el archivo…'));
+      var out = { app: 'panta-mazi', version: 1, exportedAt: new Date().toISOString(), from: email, config: {}, cols: {} };
+      var jobs = [state.db.doc(base + 'config/main').get().then(function (d) { if (d.exists) out.config.main = d.data(); }), state.db.doc(base + 'config/profile').get().then(function (d) { if (d.exists) out.config.profile = d.data(); })];
+      COLS.forEach(function (c) { out.cols[c] = []; jobs.push(state.db.collection(base + c).get().then(function (q) { q.forEach(function (d) { out.cols[c].push({ id: d.id, data: d.data() }); }); })); });
+      Promise.all(jobs).then(function () {
+        var a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(out)], { type: 'application/json' })), download: 'panta-mazi-datos.json' });
+        document.body.append(a); a.click(); a.remove(); expBtn.disabled = false;
+        say(L('Done. The file has ' + out.cols.items.length + ' costs, ' + out.cols.decisions.length + ' decisions and ' + out.cols.log.length + ' log entries.', 'Listo. El archivo tiene ' + out.cols.items.length + ' costos, ' + out.cols.decisions.length + ' decisiones y ' + out.cols.log.length + ' registros.'));
+      }, function (e) { expBtn.disabled = false; say(e.message || L('Could not export.', 'No se pudo exportar.'), true); });
+    });
+    var impFile = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
+    var impBtn = h('button', { class: 'ghost', type: 'button', text: L('Import my data from a file', 'Importar mis datos desde un archivo') });
+    impBtn.addEventListener('click', function () { impFile.click(); });
+    impFile.addEventListener('change', function () {
+      var f = impFile.files && impFile.files[0]; if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () {
+        var d; try { d = JSON.parse(rd.result); } catch (e) { d = null; }
+        if (!d || d.app !== 'panta-mazi' || !d.cols) { say(L('That file is not a Panta Mazi export.', 'Ese archivo no es una exportación de Panta Mazi.'), true); impFile.value = ''; return; }
+        var n = COLS.reduce(function (a, c) { return a + (d.cols[c] || []).length; }, 0);
+        if (!window.confirm(L('Import ' + n + ' lines into THIS account? Lines with the same name are replaced.', '¿Importar ' + n + ' líneas a ESTA cuenta? Las que tengan el mismo nombre se reemplazan.'))) { impFile.value = ''; return; }
+        say(L('Importing…', 'Importando…')); impBtn.disabled = true;
+        var ops = [];
+        if (d.config && d.config.main) ops.push([base + 'config/main', d.config.main, true]);
+        if (d.config && d.config.profile) ops.push([base + 'config/profile', d.config.profile, true]);
+        COLS.forEach(function (c) { (d.cols[c] || []).forEach(function (x) { ops.push([base + c + '/' + x.id, x.data, false]); }); });
+        var chain = Promise.resolve();
+        for (var i = 0; i < ops.length; i += 400) (function (part) {
+          chain = chain.then(function () { var b = state.db.batch(); part.forEach(function (o) { if (o[2]) b.set(state.db.doc(o[0]), o[1], { merge: true }); else b.set(state.db.doc(o[0]), o[1]); }); return b.commit(); });
+        })(ops.slice(i, i + 400));
+        chain.then(function () { impBtn.disabled = false; impFile.value = ''; say(L('Done. ' + n + ' lines imported. Close this window to see them.', 'Listo. Se importaron ' + n + ' líneas. Cierra esta ventana para verlas.')); }, function (e) { impBtn.disabled = false; say(e.message || L('Could not import.', 'No se pudo importar.'), true); });
+      };
+      rd.readAsText(f);
+    });
     var photoBtn = h('button', { class: 'ghost', type: 'button', text: L('Change my photo', 'Cambiar mi foto') });
     var closeBtn = h('button', { class: 'ghost', type: 'button', text: L('Close', 'Cerrar') });
     var role = state.profile && state.profile.role === 'owner' ? L('Owner', 'Dueño') : L('Member', 'Miembro');
@@ -1231,6 +1269,7 @@
       h('div', { class: 'crow' }, h('span', { text: L('Role', 'Rol') }), h('span', { text: role })),
       h('h3', { style: 'margin:16px 0 4px;font-size:15px', text: L('Change password', 'Cambiar la clave') }), cur, n1, n2, h('div', { class: 'acts', style: 'justify-content:flex-start' }, chg, showBtn, rst),
       h('h3', { style: 'margin:16px 0 4px;font-size:15px', text: L('Change the email I sign in with', 'Cambiar el correo con el que ingreso') }), h('p', { class: 'muted small', style: 'margin:0', text: L('Uses the current password typed above. We send a link to the new email to confirm it.', 'Usa la clave actual escrita arriba. Enviamos un enlace al correo nuevo para confirmarlo.') }), newMail, h('div', { class: 'acts', style: 'justify-content:flex-start' }, mailBtn), msg,
+      h('h3', { style: 'margin:16px 0 4px;font-size:15px', text: L('My data', 'Mis datos') }), h('p', { class: 'muted small', style: 'margin:0', text: L('A backup file of your budget, decisions, log, goals and tasks. You can also use it to move everything to another account.', 'Un archivo de respaldo con tu presupuesto, decisiones, registro, metas y tareas. También sirve para pasar todo a otra cuenta.') }), h('div', { class: 'acts', style: 'justify-content:flex-start' }, expBtn, impBtn), impFile,
       h('div', { class: 'acts' }, photoBtn, closeBtn));
     var bg = h('div', { class: 'modal-bg' }, card), prevFocus = document.activeElement;
     function close() { bg.remove(); document.removeEventListener('keydown', onKey, true); if (prevFocus && prevFocus.focus) prevFocus.focus(); }
