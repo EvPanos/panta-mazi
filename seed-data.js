@@ -18,12 +18,12 @@ window.PM_SEED = {
     }
    },
    {
-    "amt": 700,
+    "amt": 0,
     "cur": "EUR",
     "id": "n2",
     "name": {
-     "en": "Eleni",
-     "es": "Eleni"
+     "en": "Eleni (optional)",
+     "es": "Eleni (opcional)"
     }
    },
    {
@@ -101,8 +101,8 @@ window.PM_SEED = {
     "es": "Estilo de vida y viajes"
    },
    "eleni": {
-    "en": "Eleni (euros)",
-    "es": "Eleni (euros)"
+    "en": "Eleni (optional)",
+    "es": "Eleni (opcional)"
    }
   }
  },
@@ -565,7 +565,7 @@ window.PM_SEED = {
   },
   {
    "id": "i25",
-   "amt": 120,
+   "amt": 0,
    "cur": "EUR",
    "cut": null,
    "group": "eleni",
@@ -584,9 +584,9 @@ window.PM_SEED = {
   },
   {
    "id": "i26",
-   "amt": 50,
+   "amt": 0,
    "cur": "EUR",
-   "cut": 1,
+   "cut": null,
    "group": "eleni",
    "hi": null,
    "lo": null,
@@ -603,7 +603,7 @@ window.PM_SEED = {
   },
   {
    "id": "i27",
-   "amt": 70,
+   "amt": 0,
    "cur": "EUR",
    "cut": null,
    "group": "eleni",
@@ -622,7 +622,7 @@ window.PM_SEED = {
   },
   {
    "id": "i28",
-   "amt": 70,
+   "amt": 0,
    "cur": "EUR",
    "cut": null,
    "group": "eleni",
@@ -641,7 +641,7 @@ window.PM_SEED = {
   },
   {
    "id": "i29",
-   "amt": 150,
+   "amt": 0,
    "cur": "EUR",
    "cut": null,
    "group": "eleni",
@@ -660,7 +660,7 @@ window.PM_SEED = {
   },
   {
    "id": "i30",
-   "amt": 200,
+   "amt": 0,
    "cur": "EUR",
    "cut": null,
    "group": "eleni",
@@ -700,42 +700,46 @@ window.PM_SEED = {
  "decisions": [
   {
    "id": "d01",
+   "month": "2027-01",
    "boughtAt": 0,
    "cost": 1100000,
    "cur": "COP",
    "name": {
-    "en": "Brakes EHM (due end of January)",
-    "es": "Frenos EHM (fin de enero)"
+    "en": "Brakes EHM (early January)",
+    "es": "Frenos EHM (inicio de enero)"
    },
    "status": "plan",
    "type": "one"
   },
   {
    "id": "d02",
+   "month": "2027-01",
    "boughtAt": 0,
    "cost": 1000000,
    "cur": "COP",
    "name": {
-    "en": "Brakes EPQ (due end of January)",
-    "es": "Frenos EPQ (fin de enero)"
+    "en": "Brakes EPQ (early January)",
+    "es": "Frenos EPQ (inicio de enero)"
    },
    "status": "plan",
    "type": "one"
   },
   {
    "id": "d03",
+   "month": "2026-12",
    "boughtAt": 0,
    "cost": 1165000,
    "cur": "COP",
    "name": {
-    "en": "Sofa repair – balance due (2,330,000 total, 1,165,000 already paid)",
-    "es": "Arreglo del sofá – saldo pendiente (2.330.000 total, 1.165.000 ya pagados)"
+    "en": "Sofa repair (balance of 2,330,000)",
+    "es": "Arreglo del sofá (saldo de 2.330.000)"
    },
    "status": "plan",
    "type": "one"
   },
   {
    "id": "d04",
+   "month": "2026-12",
    "boughtAt": 0,
    "cost": 200000,
    "cur": "COP",
@@ -748,6 +752,7 @@ window.PM_SEED = {
   },
   {
    "id": "d05",
+   "month": "2026-12",
    "boughtAt": 0,
    "cost": 450000,
    "cur": "COP",

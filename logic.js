@@ -61,7 +61,7 @@
       var sv = cop * cut;
       rows[it.id] = { native: native, cop: cop, cut: cut, saving: sv, after: cop - sv, ranged: it.lo != null && it.hi != null };
       total += cop; saving += sv;
-      var g = groups[it.group] || (groups[it.group] = { cop: 0, saving: 0, n: 0 });
+      var gk = GROUPS.indexOf(it.group) >= 0 ? it.group : 'house', g = groups[gk];
       g.cop += cop; g.saving += sv; g.n++;
       var t = tiers[it.tier] || (tiers[it.tier] = { cop: 0, saving: 0 });
       t.cop += cop; t.saving += sv;
@@ -120,6 +120,59 @@
     };
   }
 
-  var api = { compute: compute, verdict: verdict, parseAmt: parseAmt, rates: rates, costFactor: costFactor, incFactor: incFactor, GROUPS: GROUPS, TIERS: TIERS };
+
+  /* ---- Projection: next 12 months, in four quarters. One-off decisions carry a month ("YYYY-MM"). ---- */
+  function ym(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+  function project(c, nowMs) {
+    var now = new Date(nowMs || Date.now()), cur = ym(now), sel = c.sel;
+    var costNow = c.total, costPlan = c.total - c.saving;
+    function plansFor(key, first) {
+      var one = 0, mon = 0, names = [];
+      c.decs.forEach(function (x) {
+        if (x.d.status === 'bought') return;
+        var m = x.d.month || cur; if (m < cur) m = cur;
+        if (x.d.type === 'monthly') { if (m <= key) mon += x.cop; }
+        else if (m === key) { one += x.cop; names.push(x.d); }
+      });
+      return { one: one, mon: mon, names: names };
+    }
+    var p0 = plansFor(cur, true);
+    var start = c.available - p0.one;               // cash at the end of this month, after planned one-offs this month
+    var months = [{ key: cur, label: new Date(now.getFullYear(), now.getMonth(), 1), current: true, income: null, one: p0.one, names: p0.names, cashNow: start, cashPlan: start }];
+    var cashNow = start, cashPlan = start;
+    for (var i = 1; i <= 12; i++) {
+      var d = new Date(now.getFullYear(), now.getMonth() + i, 1), key = ym(d), p = plansFor(key);
+      var netNow = sel.income - costNow - p.one - p.mon, netPlan = sel.income - costPlan - p.one - p.mon;
+      cashNow += netNow; cashPlan += netPlan;
+      months.push({ key: key, label: d, income: sel.income, cost: costNow, costPlan: costPlan, one: p.one, mon: p.mon, names: p.names, netNow: netNow, netPlan: netPlan, cashNow: cashNow, cashPlan: cashPlan });
+    }
+    var quarters = [0, 1, 2, 3].map(function (q) {
+      var ms = months.slice(1 + q * 3, 4 + q * 3), sum = function (k) { return ms.reduce(function (a, m) { return a + m[k]; }, 0); };
+      return { n: q + 1, from: ms[0].label, to: ms[2].label, income: sum('income'), cost: sum('costPlan'), costNow: sum('cost'), one: sum('one') + sum('mon'), net: sum('netPlan'), netNow: sum('netNow'), cashNow: ms[2].cashNow, cashPlan: ms[2].cashPlan, months: ms };
+    });
+    return { months: months, quarters: quarters, start: start };
+  }
+
+  /* ---- Savings-plan proposal: never touches essential (ess) or family (fam) lines beyond cuts already set. ---- */
+  function proposePlan(c, items, goalPct) {
+    var caps = { disc: 1, flex: 0.6 }, goal = Math.max(0, goalPct || 0) * c.sel.income;
+    var list = items.map(function (it) { var r = c.rows[it.id]; return { it: it, id: it.id, tier: it.tier, cop: r.cop, cut0: r.cut, cut1: r.cut }; }).filter(function (x) { return x.cop > 0; });
+    var bal0 = c.sel.income - (c.total - c.saving), gap = goal - bal0;
+    ['disc', 'flex'].forEach(function (t) {
+      if (gap <= 0) return;
+      var tl = list.filter(function (x) { return x.tier === t && x.cut0 < caps[t]; });
+      var room = tl.reduce(function (a, x) { return a + x.cop * (caps[t] - x.cut0); }, 0);
+      if (room <= 0) return;
+      var k = Math.min(1, gap / room);
+      tl.forEach(function (x) { x.cut1 = Math.min(caps[t], Math.ceil((x.cut0 + k * (caps[t] - x.cut0)) * 100 - 1e-9) / 100); });
+      var got = tl.reduce(function (a, x) { return a + x.cop * (x.cut1 - x.cut0); }, 0);
+      gap -= got;
+    });
+    list.forEach(function (x) { x.save = x.cop * x.cut1; x.max = x.cop - x.save; x.changed = Math.abs(x.cut1 - x.cut0) > 1e-9; });
+    var save = list.reduce(function (a, x) { return a + x.save; }, 0), bal1 = c.sel.income - (c.total - save);
+    return { rows: list, goal: goal, save: save, maxTotal: c.total - save, bal0: bal0, bal1: bal1, shortfall: Math.max(0, goal - bal1), changed: list.filter(function (x) { return x.changed; }).length };
+  }
+
+  var api = { project: project, proposePlan: proposePlan, compute: compute, verdict: verdict, parseAmt: parseAmt, rates: rates, costFactor: costFactor, incFactor: incFactor, GROUPS: GROUPS, TIERS: TIERS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.BrainLogic = api;
 })(typeof window !== 'undefined' ? window : globalThis);
