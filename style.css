@@ -4,16 +4,16 @@
   --accent:#9a4f35; --accent-ink:#ffffff; --accent-soft:#f6e6df;
   --good:#17794a; --good-bg:#e0f3e8; --warn:#8f5a00; --warn-bg:#fcefcf; --bad:#b3261e; --bad-bg:#fbe1de;
   --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
-  --r:10px; --logo:url(logo-light.png);
+  --r:10px; --logo:url(logo-light.png?v=3);
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#15110f; --surface:#1f1815; --ink:#f3ebe6; --muted:#b3a199; --line:#3a2d27; --field:#17120f;
-  --accent:#d9987a; --accent-ink:#2a120a; --accent-soft:#3a241c; --logo:url(logo-dark.png);
+  --accent:#d9987a; --accent-ink:#2a120a; --accent-soft:#3a241c; --logo:url(logo-dark.png?v=3);
   --good:#58c78c; --good-bg:#16352a; --warn:#e8b54f; --warn-bg:#3a2e12; --bad:#ff8c82; --bad-bg:#3d1c1a; color-scheme:dark;}}
 :root[data-theme="dark"]{
   --bg:#15110f; --surface:#1f1815; --ink:#f3ebe6; --muted:#b3a199; --line:#3a2d27; --field:#17120f;
-  --accent:#d9987a; --accent-ink:#2a120a; --accent-soft:#3a241c; --logo:url(logo-dark.png);
+  --accent:#d9987a; --accent-ink:#2a120a; --accent-soft:#3a241c; --logo:url(logo-dark.png?v=3);
   --good:#58c78c; --good-bg:#16352a; --warn:#e8b54f; --warn-bg:#3a2e12; --bad:#ff8c82; --bad-bg:#3d1c1a; color-scheme:dark;}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 *{box-sizing:border-box}

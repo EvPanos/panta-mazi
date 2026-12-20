@@ -539,6 +539,11 @@
         var nodes = [];
         nodes.push(h('div', { class: 'page-title' }, h('h1', { text: L('Dashboard', 'Panel') }), h('p', { text: L('Planning with: ', 'Planeando con: ') + nm(sc && sc.name) + ' · ' + L('cost level ', 'nivel de costo ') + levelName(cfg.level) })));
         if (!(cfg.cashBase || cfg.confirmed) && !state.log.size) nodes.push(h('div', { class: 'notice' }, L('Enter your real cash and confirmed income on ', 'Escribe tu efectivo real y el ingreso confirmado en '), h('a', { href: '#setup', text: L('Setup', 'Ajustes') }), L(' to get real decisions. Until then every purchase says No.', ' para obtener decisiones reales. Mientras tanto toda compra dice No.')));
+        if (state.profile && state.profile.role === 'owner' && window.PM_SEED && !state.items.size) {
+          var sb = h('button', { class: 'btn', type: 'button', text: L('Load my existing family numbers', 'Cargar mis números familiares existentes') });
+          sb.addEventListener('click', function () { loadSeed(sb); });
+          nodes.push(h('div', { class: 'card', style: 'margin-bottom:14px' }, h('h2', { text: L('Your budget is empty', 'Tu presupuesto está vacío') }), h('p', { class: 'small', style: 'margin:0 0 10px', text: L('Load the family costs, income and planned purchases you already worked out. You can change everything afterwards.', 'Carga los costos, ingresos y compras planeadas de la familia que ya definiste. Después puedes cambiar todo.') }), sb));
+        }
         nodes.push(h('div', { class: 'hero' },
           h('div', { class: 'card' }, h('h2', { text: L('Available at month-end, after bills', 'Disponible a fin de mes, después de cuentas') }),
             h('div', { class: 'big' + (c.available < 0 ? ' neg' : '') }, fmt(c.available), h('span', { class: 'unit', text: 'COP' })),
@@ -723,6 +728,15 @@
     ['Subscriptions', 'Suscripciones', 'panos', 'flex'], ['Support for family', 'Apoyo a la familia', 'isa', 'fam'], ['Going out', 'Salidas', 'life', 'disc'],
     ['Clothing', 'Ropa', 'life', 'disc'], ['Trips', 'Viajes', 'life', 'disc'], ['Taxes or fees', 'Impuestos o tarifas', 'house', 'ess']
   ];
+  function loadSeed(btn) {
+    var S = window.PM_SEED; if (!S || !state.user) return;
+    var b = state.db.batch(), base = 'users/' + state.user.uid + '/';
+    b.set(state.db.doc(base + 'config/main'), S.cfg);
+    S.items.forEach(function (i) { var o = Object.assign({}, i); delete o.id; b.set(state.db.doc(base + 'items/' + i.id), o); });
+    S.decisions.forEach(function (d) { var o = Object.assign({}, d); delete o.id; b.set(state.db.doc(base + 'decisions/' + d.id), o); });
+    if (btn) btn.disabled = true;
+    b.commit().then(function () { toast(L('Loaded.', 'Cargado.')); }, function (e) { if (btn) btn.disabled = false; toast(e.message); });
+  }
   function buildOnboard(isOwner) {
     var rate = { usd: '3500', eur: '4000' };
     var cashI = h('input', { type: 'text', class: 'num', id: 'o-cash', inputmode: 'decimal', placeholder: '0' }), cashC = h('select', { class: 'cursel' }, CURS().map(function (c) { return h('option', { value: c[0], text: c[1] }); }));
@@ -750,14 +764,7 @@
     var seedBtn = null;
     if (isOwner && window.PM_SEED) {
       seedBtn = h('button', { class: 'btn sec', type: 'button', text: L('Load my existing family numbers instead', 'Cargar mis números familiares existentes') });
-      seedBtn.addEventListener('click', function () {
-        var S = window.PM_SEED, b = state.db.batch(), base = 'users/' + state.user.uid + '/';
-        b.set(state.db.doc(base + 'config/main'), S.cfg);
-        S.items.forEach(function (i) { var o = Object.assign({}, i); delete o.id; b.set(state.db.doc(base + 'items/' + i.id), o); });
-        S.decisions.forEach(function (d) { var o = Object.assign({}, d); delete o.id; b.set(state.db.doc(base + 'decisions/' + d.id), o); });
-        seedBtn.disabled = true;
-        b.commit().then(function () { toast(L('Loaded.', 'Cargado.')); }, function (e) { seedBtn.disabled = false; toast(e.message); });
-      });
+      seedBtn.addEventListener('click', function () { loadSeed(seedBtn); });
     }
     return h('section', null,
       h('div', { class: 'page-title' }, h('h1', { text: L('Welcome, ', 'Bienvenido, ') + (state.profile.name || '') }), h('p', { text: L('Set up your own numbers. Only you will see them.', 'Define tus propios números. Solo tú los verás.') })),
@@ -781,8 +788,9 @@
     if (c === 'auth/too-many-requests') return L('Too many tries. Wait a few minutes.', 'Demasiados intentos. Espera unos minutos.');
     return (e && e.message) || L('Something went wrong.', 'Algo salió mal.');
   }
+  var authMode = 'in', noAccess = false;
   function showAuth(mode) {
-    mode = mode || 'in';
+    mode = mode || 'in'; authMode = mode; noAccess = false;
     var email = h('input', { type: 'email', id: 'a-email', autocomplete: 'email' }), pass = h('input', { type: 'password', id: 'a-pass', autocomplete: mode === 'in' ? 'current-password' : 'new-password' }), nameI = h('input', { type: 'text', id: 'a-name', autocomplete: 'name' });
     var msg = h('p', { class: 'auth-msg', role: 'alert' }), go = h('button', { class: 'btn', type: 'submit', text: mode === 'in' ? L('Sign in', 'Ingresar') : L('Create account', 'Crear cuenta') });
     var form = h('form', { class: 'auth-card' },
@@ -800,6 +808,7 @@
     $('#view').replaceChildren(form); renderWho(); $('#out-btn').hidden = true;
   }
   function showNoAccess() {
+    noAccess = true;
     $('#nav').replaceChildren(); $('#out-btn').hidden = false;
     $('#view').replaceChildren(h('div', { class: 'auth-card' }, h('div', { class: 'auth-brand' }, h('span', { class: 'auth-logo', role: 'img', 'aria-label': 'I&P' }), h('div', { class: 'auth-title', text: 'I&P · Panta Mazi' })), h('p', { text: L('This email has not been invited yet. Ask Panos to invite ' + (state.user.email || 'you') + ', then sign in again.', 'Este correo aún no ha sido invitado. Pídele a Panos que invite a ' + (state.user.email || 'ti') + ' y vuelve a ingresar.') })));
   }
@@ -941,11 +950,19 @@
     Object.keys(views).forEach(function (k) { views[k].sync(); });
     syncUI();
   }
+  function buildNavLabels() { }
   function setLang() {
     state.lang = lang() === 'es' ? 'en' : 'es';
     try { localStorage.setItem('pm_lang', state.lang); } catch (e) { }
     built = false;
-    if (!state.user) showAuth(); else refresh();
+    if (!state.user) {
+      var ev = $('#a-email'), nv = $('#a-name'), keep = { e: ev ? ev.value : '', n: nv ? nv.value : '' };
+      showAuth(authMode);
+      if ($('#a-email')) $('#a-email').value = keep.e; if ($('#a-name')) $('#a-name').value = keep.n;
+    } else if (noAccess) { showNoAccess(); buildNavLabels(); }
+    else { if (onboardShown && state.cfg === null) onboardShown = false; refresh(); }
+    $('#lang-btn').textContent = lang() === 'es' ? 'ES · en' : 'EN · es'; $('#out-btn').textContent = L('Sign out', 'Salir');
+    document.documentElement.lang = lang(); var nv2 = $('#nav'); if (nv2) nv2.setAttribute('aria-label', L('Sections', 'Secciones'));
   }
 
   var unsubs = [];
@@ -975,7 +992,7 @@
     });
   }
   function onUser(user) {
-    resetData(); state.user = user;
+    resetData(); state.user = user; noAccess = false;
     if (!user) { showAuth(); return; }
     loadProfile(user).then(function (p) {
       state.profile = p;
