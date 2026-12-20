@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function isOwner() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'owner';
+    }
+
+    // One profile per person. The owner may read all profiles (to list members) but never their data.
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isOwner());
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'role', 'email', 'createdAt'])
+        && request.resource.data.email == myEmail()
+        && (
+          (myEmail() == 'evpanos1972@gmail.com' && request.resource.data.role == 'owner')
+          || (request.resource.data.role == 'member'
+              && exists(/databases/$(database)/documents/invites/$(myEmail())))
+        );
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.keys().hasOnly(['name', 'role', 'email', 'createdAt']);
+      allow delete: if isOwner();
+    }
+
+    // Everything a person enters (budget, cash, decisions, log, goals, tasks) is private to that person.
+    match /users/{uid}/{sub=**} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Invitations: only the owner manages them.
+    match /invites/{em} {
+      allow read, write: if isOwner();
+    }
+  }
+}

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>I&amp;P · Panta Mazi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="signed-out">
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true"></span><span id="brand-name">I&amp;P · Panta Mazi</span><span class="brand-sub">Πάντα μαζί</span></div>
+  <nav id="nav" aria-label="Sections"></nav>
+  <div class="tools">
+    <span id="who" class="who"></span>
+    <span id="sync" class="sync" role="status" aria-live="polite"></span>
+    <button id="lang-btn" class="ghost" type="button" aria-label="Language / Idioma">EN · es</button>
+    <button id="out-btn" class="ghost" type="button" hidden>Sign out</button>
+  </div>
+</header>
+<main id="view" aria-live="off"><div class="loading" id="loading">Loading…</div></main>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="firebase-config.js"></script>
+<script src="seed-data.js"></script>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
