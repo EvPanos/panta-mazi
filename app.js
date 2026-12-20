@@ -85,7 +85,7 @@
     var prev = queues.get(path) || Promise.resolve();
     var p = prev.then(function () {
       var r = state.db.doc('users/' + state.user.uid + '/' + path);
-      return mode === 'set' ? r.set(patch) : mode === 'delete' ? r.delete() : r.update(patch);
+      return mode === 'set' ? r.set(patch) : mode === 'merge' ? r.set(patch, { merge: true }) : mode === 'delete' ? r.delete() : r.update(patch);
     }).then(function () { lastErr = false; }, function (e) {
       lastErr = true; toast(L('Could not save: ', 'No se pudo guardar: ') + (e && e.message ? e.message : e));
     }).then(function () { pending--; syncUI(); });
@@ -591,6 +591,25 @@
     '<g class="hearts"><path transform="translate(300 40)" d="' + HEART + '"/><path transform="translate(362 24) scale(.8)" d="' + HEART + '"/><path transform="translate(414 48) scale(.6)" d="' + HEART + '"/></g>',
     '</svg>'
   ].join('');
+
+  var FAMILY = [
+    { key: 'panos', name: 'Panos', svg: '<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#f3d9cc"/><path d="M14 100c2-24 18-34 36-34s34 10 36 34z" fill="#d97b5c"/><circle cx="50" cy="42" r="19" fill="#e2b393"/><path d="M31 38c1-14 11-20 20-20s17 6 18 20c-5-7-12-9-19-9s-14 2-19 9z" fill="#2c2420"/></svg>' },
+    { key: 'isa', name: 'Isa', svg: '<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#f6dfe4"/><path d="M30 44c-2-18 8-28 20-28s22 10 20 28l4 40H26z" fill="#4a2f27"/><path d="M14 100c2-22 16-32 36-32s34 10 36 32z" fill="#d98a9b"/><circle cx="50" cy="44" r="17" fill="#e8bfa5"/></svg>' },
+    { key: 'nico', name: 'Nico', svg: '<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#dbe6f0"/><path d="M14 100c2-24 18-34 36-34s34 10 36 34z" fill="#6a97c4"/><circle cx="50" cy="42" r="18" fill="#e2b393"/><path d="M32 40c0-14 8-22 19-22s17 8 17 22c-4-6-10-8-18-8s-13 2-18 8z" fill="#241d19"/></svg>' },
+    { key: 'feta', name: 'Feta', svg: '<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#f4e3cc"/><path d="M24 30l6 26-14-4z M76 30l-6 26 14-4z" fill="#b8793e"/><ellipse cx="50" cy="56" rx="28" ry="26" fill="#d19a5c"/><ellipse cx="50" cy="66" rx="13" ry="10" fill="#f0d8b4"/><circle cx="40" cy="50" r="3.4" fill="#2c2420"/><circle cx="60" cy="50" r="3.4" fill="#2c2420"/><ellipse cx="50" cy="61" rx="4.5" ry="3.2" fill="#2c2420"/></svg>' }
+  ];
+  function familyPhotos() {
+    var wrap = h('div', { class: 'fam' }), any = false;
+    FAMILY.forEach(function (m) {
+      var url = state.family && state.family[m.key], ph = h('span', { class: 'ph' });
+      if (url) { ph.append(h('img', { src: url, alt: m.name })); } else { ph.innerHTML = m.svg; any = true; }
+      var b = h('button', { type: 'button', class: 'fam-b', title: L('Change photo of ', 'Cambiar la foto de ') + m.name, 'aria-label': L('Change photo of ', 'Cambiar la foto de ') + m.name }, ph, h('span', { class: 'fn', text: m.name }));
+      b.addEventListener('click', function () { openPhoto({ key: m.key, name: m.name }); });
+      wrap.append(b);
+    });
+    if (any) wrap.append(h('span', { class: 'fam-hint', text: L('Tap a picture to put a real photo.', 'Toca un dibujo para poner una foto real.') }));
+    return wrap;
+  }
   function familyScene() {
     var d = document.createElement('span'); d.className = 'scene';
     d.innerHTML = SCENE.replace('__ALT__', L('A happy family with their dog in front of their home', 'Una familia feliz con su perro frente a su casa'));
@@ -723,7 +742,7 @@
         var first = ((state.profile && state.profile.name) || '').split(' ')[0];
         var mood = c.real >= 0 ? ['good', '🌿 ' + L('We are doing well this month', 'Vamos bien este mes')] : c.real + c.saving >= 0 ? ['warn', '🧡 ' + L('The month only closes if we follow the savings plan', 'El mes solo cierra si cumplimos el plan de ahorro')] : ['bad', '🌧️ ' + L('This month does not add up yet: we must cut and postpone', 'Este mes todavía no cuadra: hay que recortar y postergar')];
         nodes.push(h('div', { class: 'banner' }, h('div', { class: 'banner-txt' }, h('h1', { text: greet + (first ? ', ' + first : '') }), h('p', { class: 'tag', text: L('Always together. This is how our month looks.', 'Siempre juntos. Así se ve nuestro mes.') }),
-          h('span', { class: 'chip ' + mood[0], text: mood[1] }), h('p', { class: 'muted small', style: 'margin:10px 0 0', text: L('Planning with: ', 'Planeando con: ') + nm(sc && sc.name) + ' · ' + L('cost level ', 'nivel de costo ') + levelName(cfg.level) })), familyScene()));
+          h('span', { class: 'chip ' + mood[0], text: mood[1] }), h('p', { class: 'muted small', style: 'margin:10px 0 0', text: L('Planning with: ', 'Planeando con: ') + nm(sc && sc.name) + ' · ' + L('cost level ', 'nivel de costo ') + levelName(cfg.level) })), familyPhotos()));
         if (!(cfg.cashBase || 0) && !state.log.size) nodes.push(h('div', { class: 'notice' }, L('The app does not know yet how much money you have today or which bills are already paid, so the red numbers are not real. Type your cash on ', 'La app aún no sabe cuánta plata tienes hoy ni qué cuentas ya pagaste, así que los números en rojo no son reales. Escribe tu efectivo en '), h('a', { href: '#setup', text: L('Setup', 'Ajustes') }), L('.', '.')));
         if (state.profile && state.profile.role === 'owner' && window.PM_SEED && !state.items.size) {
           var sb = h('button', { class: 'btn', type: 'button', text: L('Load my existing family numbers', 'Cargar mis números familiares existentes') });
@@ -1279,7 +1298,8 @@
     document.addEventListener('keydown', onKey, true); document.body.append(bg); cur.focus();
   }
 
-  function openPhoto() {
+  function openPhoto(opt) {
+    var cur0 = opt ? ((state.family && state.family[opt.key]) || null) : state.photo;
     var S = 260, OUT = 256, img = null, rot = 0, zoom = 1, ox = 0, oy = 0, dirty = false;
     var cv = h('canvas', { width: S, height: S, 'aria-label': L('Photo preview. Drag to move.', 'Vista previa. Arrastra para mover.') });
     var wrap = h('div', { class: 'crop-wrap' }, cv);
@@ -1287,11 +1307,11 @@
     var file = h('input', { type: 'file', accept: 'image/*', hidden: true });
     var saveBtn = h('button', { class: 'btn', type: 'button', text: L('Save photo', 'Guardar foto') });
     var rotBtn = h('button', { class: 'ghost', type: 'button', text: L('Rotate', 'Girar') });
-    var pickBtn = h('button', { class: 'ghost', type: 'button', text: state.photo ? L('Choose another', 'Elegir otra') : L('Choose photo', 'Elegir foto') });
-    var rmBtn = h('button', { class: 'ghost', type: 'button', text: L('Remove photo', 'Quitar foto') }); rmBtn.hidden = !state.photo;
+    var pickBtn = h('button', { class: 'ghost', type: 'button', text: cur0 ? L('Choose another', 'Elegir otra') : L('Choose photo', 'Elegir foto') });
+    var rmBtn = h('button', { class: 'ghost', type: 'button', text: L('Remove photo', 'Quitar foto') }); rmBtn.hidden = !cur0;
     var cancelBtn = h('button', { class: 'ghost', type: 'button', text: L('Close', 'Cerrar') });
     var ctl = h('div', { class: 'row' }, h('span', { text: '−' }), zoomIn, h('span', { text: '+' }), rotBtn);
-    var title = h('h2', { id: 'photo-title', text: L('Your photo', 'Tu foto') });
+    var title = h('h2', { id: 'photo-title', text: opt ? opt.name : L('Your photo', 'Tu foto') });
     var card = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'photo-title' },
       title, wrap, ctl,
       h('small', { text: L('Only you can see this photo. Drag to move it, use the slider to zoom.', 'Solo tú ves esta foto. Arrástrala para moverla y usa el control para el zoom.') }),
@@ -1339,16 +1359,18 @@
     file.addEventListener('change', function () { loadFile(file.files && file.files[0]); file.value = ''; });
     cancelBtn.addEventListener('click', close);
     bg.addEventListener('mousedown', function (e) { if (e.target === bg) close(); });
-    rmBtn.addEventListener('click', function () { save('config/profile', null, 'delete'); state.photo = null; renderWho(); toast(L('Photo removed.', 'Foto eliminada.')); close(); });
+    rmBtn.addEventListener('click', function () { if (opt) { var pr = {}; pr[opt.key] = ''; state.family = Object.assign({}, state.family, pr); save('config/family', pr, 'merge'); if (views && views.panel) views.panel.sync(); } else { save('config/profile', null, 'delete'); state.photo = null; renderWho(); } toast(L('Photo removed.', 'Foto eliminada.')); close(); });
     saveBtn.addEventListener('click', function () {
       if (!img) return; var out = document.createElement('canvas'); out.width = out.height = OUT; paint(out, OUT);
-      var url = out.toDataURL('image/jpeg', 0.86); state.photo = url; renderWho();
-      save('config/profile', { photo: url, updatedAt: Date.now() }, 'set'); toast(L('Photo saved.', 'Foto guardada.')); close();
+      var url = out.toDataURL('image/jpeg', 0.86);
+      if (opt) { var pr = {}; pr[opt.key] = url; state.family = Object.assign({}, state.family, pr); save('config/family', pr, 'merge'); if (views && views.panel) views.panel.sync(); }
+      else { state.photo = url; renderWho(); save('config/profile', { photo: url, updatedAt: Date.now() }, 'set'); }
+      toast(L('Photo saved.', 'Foto guardada.')); close();
     });
     document.addEventListener('keydown', onKey, true);
     document.body.append(bg);
-    if (state.photo) { var im0 = new Image(); im0.onload = function () { img = im0; setEmpty(); draw(); }; im0.src = state.photo; }
-    setEmpty(); draw(); (state.photo ? cancelBtn : pickBtn).focus();
+    if (cur0) { var im0 = new Image(); im0.onload = function () { img = im0; setEmpty(); draw(); }; im0.src = cur0; }
+    setEmpty(); draw(); (cur0 ? cancelBtn : pickBtn).focus();
   }
 
   /* ---------- shell ---------- */
@@ -1444,7 +1466,7 @@
   var unsubs = [];
   function resetData() {
     unsubs.forEach(function (u) { try { u(); } catch (e) { } }); unsubs = [];
-    onboardShown = false; state.photo = null; state.profile = null; state.cfg = null; state.ready = {}; state.need = []; built = false; views = {};
+    onboardShown = false; state.photo = null; state.family = {}; state.profile = null; state.cfg = null; state.ready = {}; state.need = []; built = false; views = {};
     ['items', 'decs', 'log', 'goals', 'tasks', 'users', 'invites'].forEach(function (k) { state[k] = new Map(); });
   }
   function sub(key, ref, isDoc) {
@@ -1477,6 +1499,7 @@
       sub('cfg', state.db.doc(base + 'config/main'), true);
       sub('items', state.db.collection(base + 'items')); sub('decisions', state.db.collection(base + 'decisions')); sub('log', state.db.collection(base + 'log'));
       unsubs.push(state.db.doc(base + 'config/profile').onSnapshot(function (d) { state.photo = d.exists && d.data().photo ? d.data().photo : null; renderWho(); }, function () { }));
+      unsubs.push(state.db.doc(base + 'config/family').onSnapshot(function (d) { state.family = d.exists ? d.data() : {}; if (built && views && views.panel && state.cfg) views.panel.sync(); }, function () { }));
       sub('goals', state.db.collection(base + 'goals')); sub('tasks', state.db.collection(base + 'tasks'));
       if (p.role === 'owner') { sub('users', state.db.collection('users')); sub('invites', state.db.collection('invites')); }
       changed();
