@@ -109,13 +109,20 @@
     });
     var available = projected - bought;
     var mult = cfg.mult || 2;
-    var maxPurchase = Math.max(0, available / mult);
-    decs.forEach(function (x) { x.v = verdict(x.cop, x.d.type, x.d.status, available, mult, sel.balNow); });
+    // one-time purchases already planned for this month (or overdue) that are not bought and not dropped: they WILL leave the account
+    var curKey = ym(new Date(nowMs)), committed = 0, committedList = [];
+    decs.forEach(function (x) {
+      x.commit = false;
+      if (x.d.type !== 'monthly' && x.d.status !== 'bought' && x.d.outcome !== 'drop' && (x.d.month || curKey) <= curKey) { x.commit = true; committed += x.cop; committedList.push(x); }
+    });
+    var real = available - committed;
+    var maxPurchase = Math.max(0, real / mult);
+    decs.forEach(function (x) { x.v = verdict(x.cop, x.d.type, x.d.status, available - (committed - (x.commit ? x.cop : 0)), mult, sel.balNow); });
     return {
       r: r, rows: rows, total: total, saving: saving, after: total - saving, groups: groups, tiers: tiers,
       lowTotal: lowTotal, highTotal: highTotal, fixedCop: fixedCop, scenarios: scenarios, sel: sel,
       cash: cash, billsPaid: billsPaid, billsDue: billsDue, projected: projected, bought: bought,
-      available: available, maxPurchase: maxPurchase, mult: mult, decs: decs,
+      available: available, committed: committed, committedList: committedList, real: real, maxPurchase: maxPurchase, mult: mult, decs: decs,
       fx: { netEur: eurInc - eurCosts, netUsd: usdInc + sel.commUsd - usdCosts, eurCosts: eurCosts, usdCosts: usdCosts }
     };
   }
