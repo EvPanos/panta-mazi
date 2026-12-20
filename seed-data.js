@@ -1,12 +1,35 @@
 /* Panos's own starting numbers (loaded only if he presses the button on first login). */
 window.PM_SEED = {
  "cfg": {
+  "adj2": true,
   "billsPaid": 0,
   "buffer": 0.03,
   "cashAt": 0,
   "cashBase": 0,
   "confirmed": 7664832,
   "eur": 3579.8,
+  "groupNames": {
+   "eleni": {
+    "en": "Eleni (optional)",
+    "es": "Eleni (opcional)"
+   },
+   "house": {
+    "en": "Household fixed expenses",
+    "es": "Gastos fijos del hogar"
+   },
+   "isa": {
+    "en": "Isa",
+    "es": "Isa"
+   },
+   "life": {
+    "en": "Lifestyle and trips",
+    "es": "Estilo de vida y viajes"
+   },
+   "panos": {
+    "en": "Panos (personal)",
+    "es": "Panos (personal)"
+   }
+  },
   "incomeLines": [
    {
     "amt": 1500,
@@ -82,38 +105,97 @@ window.PM_SEED = {
    "flex": 0.15
   },
   "usd": 3193.68,
-  "useBuffer": true,
-  "groupNames": {
-   "house": {
-    "en": "Household fixed expenses",
-    "es": "Gastos fijos del hogar"
-   },
-   "isa": {
-    "en": "Isa",
-    "es": "Isa"
-   },
-   "panos": {
-    "en": "Panos (personal)",
-    "es": "Panos (personal)"
-   },
-   "life": {
-    "en": "Lifestyle and trips",
-    "es": "Estilo de vida y viajes"
-   },
-   "eleni": {
-    "en": "Eleni (optional)",
-    "es": "Eleni (opcional)"
-   }
-  }
+  "useBuffer": true
  },
+ "decisions": [
+  {
+   "boughtAt": 0,
+   "cost": 1100000,
+   "cur": "COP",
+   "id": "d01",
+   "month": "2027-01",
+   "name": {
+    "en": "Brakes EHM (early January)",
+    "es": "Frenos EHM (inicio de enero)"
+   },
+   "status": "plan",
+   "type": "one"
+  },
+  {
+   "boughtAt": 0,
+   "cost": 1000000,
+   "cur": "COP",
+   "id": "d02",
+   "month": "2027-01",
+   "name": {
+    "en": "Brakes EPQ (early January)",
+    "es": "Frenos EPQ (inicio de enero)"
+   },
+   "status": "plan",
+   "type": "one"
+  },
+  {
+   "boughtAt": 0,
+   "cost": 1165000,
+   "cur": "COP",
+   "id": "d03",
+   "month": "2026-12",
+   "name": {
+    "en": "Sofa repair (balance of 2,330,000)",
+    "es": "Arreglo del sofá (saldo de 2.330.000)"
+   },
+   "status": "plan",
+   "type": "one"
+  },
+  {
+   "boughtAt": 0,
+   "cost": 200000,
+   "cur": "COP",
+   "id": "d04",
+   "month": "2026-12",
+   "name": {
+    "en": "Nicholas's watch – payment due Dec 21",
+    "es": "Reloj de Nicholas – pago del 21 de dic"
+   },
+   "status": "plan",
+   "type": "one"
+  },
+  {
+   "boughtAt": 0,
+   "cost": 450000,
+   "cur": "COP",
+   "id": "d05",
+   "month": "2026-12",
+   "name": {
+    "en": "Nicholas's watch – remainder due Dec 28",
+    "es": "Reloj de Nicholas – resto del 28 de dic"
+   },
+   "status": "plan",
+   "type": "one"
+  },
+  {
+   "boughtAt": 0,
+   "cost": 0,
+   "cur": "COP",
+   "id": "d06",
+   "month": "2027-01",
+   "name": {
+    "en": "Severance for the 2 employees from last year (amount to be set)",
+    "es": "Liquidación de los 2 empleados del año pasado (monto por definir)"
+   },
+   "outcome": "pending",
+   "status": "plan",
+   "type": "one"
+  }
+ ],
  "items": [
   {
-   "id": "i01",
    "amt": 390000,
    "cur": "COP",
-   "cut": null,
+   "cut": 0,
    "group": "house",
    "hi": null,
+   "id": "i01",
    "lo": null,
    "name": {
     "en": "Admin Allegro 612, Medellín",
@@ -127,12 +209,12 @@ window.PM_SEED = {
    "tier": "ess"
   },
   {
-   "id": "i02",
    "amt": null,
    "cur": "COP",
-   "cut": 0.12,
+   "cut": 0,
    "group": "house",
    "hi": 700000,
+   "id": "i02",
    "lo": 600000,
    "name": {
     "en": "EPM (power & water)",
@@ -146,12 +228,12 @@ window.PM_SEED = {
    "tier": "ess"
   },
   {
-   "id": "i03",
    "amt": 160000,
    "cur": "COP",
-   "cut": null,
+   "cut": 0,
    "group": "house",
    "hi": null,
+   "id": "i03",
    "lo": null,
    "name": {
     "en": "Movistar internet (Allegro)",
@@ -165,12 +247,12 @@ window.PM_SEED = {
    "tier": "ess"
   },
   {
-   "id": "i04",
    "amt": null,
    "cur": "COP",
    "cut": 0.2,
    "group": "house",
    "hi": 1800000,
+   "id": "i04",
    "lo": 1200000,
    "name": {
     "en": "Food for 3 – La Vaquita & D1",
@@ -184,12 +266,12 @@ window.PM_SEED = {
    "tier": "ess"
   },
   {
-   "id": "i05",
    "amt": 320000,
    "cur": "COP",
-   "cut": 0.4,
+   "cut": 0,
    "group": "house",
    "hi": null,
+   "id": "i05",
    "lo": null,
    "name": {
     "en": "House cleaning",
@@ -200,15 +282,15 @@ window.PM_SEED = {
     "es": "Plan: una visita menos y quitar los 60 mil extra."
    },
    "order": 5,
-   "tier": "flex"
+   "tier": "ess"
   },
   {
-   "id": "i06",
    "amt": 130000,
    "cur": "COP",
-   "cut": 0.1,
+   "cut": 0,
    "group": "house",
    "hi": null,
+   "id": "i06",
    "lo": null,
    "name": {
     "en": "Feta (pet) – insurance (SURA)",
@@ -222,12 +304,12 @@ window.PM_SEED = {
    "tier": "ess"
   },
   {
-   "id": "i07",
-   "amt": 300000,
+   "amt": 200000,
    "cur": "COP",
-   "cut": null,
+   "cut": 0,
    "group": "house",
    "hi": null,
+   "id": "i07",
    "lo": null,
    "name": {
     "en": "Feta (pet) – food",
@@ -241,12 +323,12 @@ window.PM_SEED = {
    "tier": "ess"
   },
   {
-   "id": "i08",
    "amt": 165000,
    "cur": "COP",
    "cut": 0.5,
    "group": "house",
    "hi": null,
+   "id": "i08",
    "lo": null,
    "name": {
     "en": "Feta (pet) – grooming",
@@ -260,12 +342,12 @@ window.PM_SEED = {
    "tier": "flex"
   },
   {
-   "id": "i09",
    "amt": 500000,
    "cur": "COP",
-   "cut": null,
+   "cut": 0,
    "group": "house",
    "hi": null,
+   "id": "i09",
    "lo": null,
    "name": {
     "en": "Taxes / Fines",
@@ -279,12 +361,12 @@ window.PM_SEED = {
    "tier": "ess"
   },
   {
-   "id": "i10",
    "amt": 250000,
    "cur": "COP",
    "cut": 0.4,
    "group": "house",
    "hi": null,
+   "id": "i10",
    "lo": null,
    "name": {
     "en": "Apple Store, DGO & platforms",
@@ -298,12 +380,12 @@ window.PM_SEED = {
    "tier": "flex"
   },
   {
-   "id": "i11",
    "amt": 0,
    "cur": "COP",
    "cut": null,
    "group": "house",
    "hi": null,
+   "id": "i11",
    "lo": null,
    "name": {
     "en": "Car maintenance – EHM (regular)",
@@ -317,12 +399,12 @@ window.PM_SEED = {
    "tier": "ess"
   },
   {
-   "id": "i12",
    "amt": 0,
    "cur": "COP",
    "cut": null,
    "group": "house",
    "hi": null,
+   "id": "i12",
    "lo": null,
    "name": {
     "en": "Car maintenance – EPQ (regular)",
@@ -336,12 +418,12 @@ window.PM_SEED = {
    "tier": "ess"
   },
   {
-   "id": "i13",
    "amt": 3640000,
    "cur": "COP",
    "cut": null,
    "group": "isa",
    "hi": null,
+   "id": "i13",
    "lo": null,
    "name": {
     "en": "Isa – monthly transfer",
@@ -355,12 +437,12 @@ window.PM_SEED = {
    "tier": "ess"
   },
   {
-   "id": "i14",
    "amt": 310000,
    "cur": "COP",
-   "cut": 0.12,
+   "cut": 0,
    "group": "isa",
    "hi": null,
+   "id": "i14",
    "lo": null,
    "name": {
     "en": "Car insurance – Isa (SURA)",
@@ -374,12 +456,12 @@ window.PM_SEED = {
    "tier": "ess"
   },
   {
-   "id": "i15",
    "amt": 160000,
    "cur": "COP",
    "cut": null,
    "group": "panos",
    "hi": null,
+   "id": "i15",
    "lo": null,
    "name": {
     "en": "Panos cell phone (Movistar)",
@@ -393,12 +475,12 @@ window.PM_SEED = {
    "tier": "ess"
   },
   {
-   "id": "i16",
    "amt": 350000,
    "cur": "COP",
-   "cut": 0.12,
+   "cut": 0,
    "group": "panos",
    "hi": null,
+   "id": "i16",
    "lo": null,
    "name": {
     "en": "Car insurance – Panos (SURA)",
@@ -412,12 +494,12 @@ window.PM_SEED = {
    "tier": "ess"
   },
   {
-   "id": "i17",
    "amt": null,
    "cur": "COP",
    "cut": 0.14,
    "group": "panos",
    "hi": 200000,
+   "id": "i17",
    "lo": 150000,
    "name": {
     "en": "Gasoline",
@@ -431,12 +513,12 @@ window.PM_SEED = {
    "tier": "flex"
   },
   {
-   "id": "i18",
    "amt": 40,
    "cur": "USD",
-   "cut": null,
+   "cut": 0,
    "group": "panos",
    "hi": null,
+   "id": "i18",
    "lo": null,
    "name": {
     "en": "Claude",
@@ -447,34 +529,15 @@ window.PM_SEED = {
     "es": "Conserva una suscripción de IA."
    },
    "order": 18,
-   "tier": "flex"
+   "tier": "ess"
   },
   {
-   "id": "i19",
-   "amt": 30,
-   "cur": "USD",
-   "cut": 1,
-   "group": "panos",
-   "hi": null,
-   "lo": null,
-   "name": {
-    "en": "ChatGPT",
-    "es": "ChatGPT"
-   },
-   "note": {
-    "en": "Overlaps with Claude: cancel one.",
-    "es": "Se solapa con Claude: cancela una."
-   },
-   "order": 19,
-   "tier": "disc"
-  },
-  {
-   "id": "i20",
    "amt": 13,
    "cur": "USD",
-   "cut": null,
+   "cut": 0,
    "group": "panos",
    "hi": null,
+   "id": "i20",
    "lo": null,
    "name": {
     "en": "Wix (Match Consultores)",
@@ -485,15 +548,15 @@ window.PM_SEED = {
     "es": "Mantenlo solo si el sitio genera ingresos o es necesario."
    },
    "order": 20,
-   "tier": "flex"
+   "tier": "ess"
   },
   {
-   "id": "i21",
-   "amt": 7,
+   "amt": 0,
    "cur": "USD",
    "cut": 1,
    "group": "panos",
    "hi": null,
+   "id": "i21",
    "lo": null,
    "name": {
     "en": "Rambox",
@@ -507,12 +570,12 @@ window.PM_SEED = {
    "tier": "disc"
   },
   {
-   "id": "i22",
    "amt": 350000,
    "cur": "COP",
-   "cut": 0.43,
+   "cut": 0.6,
    "group": "life",
    "hi": null,
+   "id": "i22",
    "lo": null,
    "name": {
     "en": "Going out",
@@ -523,15 +586,15 @@ window.PM_SEED = {
     "es": "Plan: tope de ~200 mil/mes."
    },
    "order": 22,
-   "tier": "disc"
+   "tier": "flex"
   },
   {
-   "id": "i23",
    "amt": 400000,
    "cur": "COP",
-   "cut": 1,
+   "cut": 0.6,
    "group": "life",
    "hi": null,
+   "id": "i23",
    "lo": null,
    "name": {
     "en": "Clothing",
@@ -542,15 +605,15 @@ window.PM_SEED = {
     "es": "Plan: pausar del todo; compra solo lo que pase la regla 2×."
    },
    "order": 23,
-   "tier": "disc"
+   "tier": "flex"
   },
   {
-   "id": "i24",
    "amt": 500000,
    "cur": "COP",
-   "cut": null,
+   "cut": 0.6,
    "group": "life",
    "hi": null,
+   "id": "i24",
    "lo": null,
    "name": {
     "en": "Trips & Leisure",
@@ -561,15 +624,15 @@ window.PM_SEED = {
     "es": "Fijado en 500 mil/mes como fondo de viajes."
    },
    "order": 24,
-   "tier": "disc"
+   "tier": "flex"
   },
   {
-   "id": "i25",
    "amt": 0,
    "cur": "EUR",
    "cut": null,
    "group": "eleni",
    "hi": null,
+   "id": "i25",
    "lo": null,
    "name": {
     "en": "Eleni – building admin (Zografou)",
@@ -583,12 +646,12 @@ window.PM_SEED = {
    "tier": "ess"
   },
   {
-   "id": "i26",
    "amt": 0,
    "cur": "EUR",
    "cut": null,
    "group": "eleni",
    "hi": null,
+   "id": "i26",
    "lo": null,
    "name": {
     "en": "Eleni – mobile",
@@ -602,12 +665,12 @@ window.PM_SEED = {
    "tier": "flex"
   },
   {
-   "id": "i27",
    "amt": 0,
    "cur": "EUR",
    "cut": null,
    "group": "eleni",
    "hi": null,
+   "id": "i27",
    "lo": null,
    "name": {
     "en": "Eleni – phone",
@@ -621,12 +684,12 @@ window.PM_SEED = {
    "tier": "flex"
   },
   {
-   "id": "i28",
    "amt": 0,
    "cur": "EUR",
    "cut": null,
    "group": "eleni",
    "hi": null,
+   "id": "i28",
    "lo": null,
    "name": {
     "en": "Eleni – electricity (DEI)",
@@ -640,12 +703,12 @@ window.PM_SEED = {
    "tier": "ess"
   },
   {
-   "id": "i29",
    "amt": 0,
    "cur": "EUR",
    "cut": null,
    "group": "eleni",
    "hi": null,
+   "id": "i29",
    "lo": null,
    "name": {
     "en": "Eleni – food",
@@ -659,12 +722,12 @@ window.PM_SEED = {
    "tier": "fam"
   },
   {
-   "id": "i30",
    "amt": 0,
    "cur": "EUR",
    "cut": null,
    "group": "eleni",
    "hi": null,
+   "id": "i30",
    "lo": null,
    "name": {
     "en": "Eleni – extra medical",
@@ -678,12 +741,12 @@ window.PM_SEED = {
    "tier": "fam"
   },
   {
-   "id": "i31",
    "amt": 0,
    "cur": "EUR",
    "cut": null,
    "group": "eleni",
    "hi": null,
+   "id": "i31",
    "lo": null,
    "name": {
     "en": "Eleni – house helper",
@@ -695,73 +758,6 @@ window.PM_SEED = {
    },
    "order": 31,
    "tier": "fam"
-  }
- ],
- "decisions": [
-  {
-   "id": "d01",
-   "month": "2027-01",
-   "boughtAt": 0,
-   "cost": 1100000,
-   "cur": "COP",
-   "name": {
-    "en": "Brakes EHM (early January)",
-    "es": "Frenos EHM (inicio de enero)"
-   },
-   "status": "plan",
-   "type": "one"
-  },
-  {
-   "id": "d02",
-   "month": "2027-01",
-   "boughtAt": 0,
-   "cost": 1000000,
-   "cur": "COP",
-   "name": {
-    "en": "Brakes EPQ (early January)",
-    "es": "Frenos EPQ (inicio de enero)"
-   },
-   "status": "plan",
-   "type": "one"
-  },
-  {
-   "id": "d03",
-   "month": "2026-12",
-   "boughtAt": 0,
-   "cost": 1165000,
-   "cur": "COP",
-   "name": {
-    "en": "Sofa repair (balance of 2,330,000)",
-    "es": "Arreglo del sofá (saldo de 2.330.000)"
-   },
-   "status": "plan",
-   "type": "one"
-  },
-  {
-   "id": "d04",
-   "month": "2026-12",
-   "boughtAt": 0,
-   "cost": 200000,
-   "cur": "COP",
-   "name": {
-    "en": "Nicholas's watch – payment due Dec 21",
-    "es": "Reloj de Nicholas – pago del 21 de dic"
-   },
-   "status": "plan",
-   "type": "one"
-  },
-  {
-   "id": "d05",
-   "month": "2026-12",
-   "boughtAt": 0,
-   "cost": 450000,
-   "cur": "COP",
-   "name": {
-    "en": "Nicholas's watch – remainder due Dec 28",
-    "es": "Reloj de Nicholas – resto del 28 de dic"
-   },
-   "status": "plan",
-   "type": "one"
   }
  ]
 };

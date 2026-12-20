@@ -508,6 +508,7 @@
         h('div', { class: 'card' }, h('h2', { text: L('Exchange rates', 'Tasas de cambio') }),
           h('div', { class: 'form' },
             h('div', { class: 'row' }, lab('USD / COP', cfgNum('usd', { noconv: true })), lab('EUR / COP', cfgNum('eur', { noconv: true }))),
+            h('div', { class: 'row' }, lab(L('Share of what is left that goes to the emergency account %', 'Parte de lo que sobra que va a la cuenta de emergencias %'), cfgPct('emergPct'), L('Set aside every month in a separate account.', 'Se aparta cada mes en una cuenta aparte.'))),
             h('div', { class: 'row' }, lab(L('Safety margin %', 'Margen de seguridad %'), cfgPct('buffer'), L('Income at rate minus, costs at rate plus.', 'Ingresos a tasa menos, costos a tasa más.')), h('div', null, h('div', { class: 'muted small', style: 'margin-bottom:4px', text: L('Use the margin', 'Usar el margen') }), useBuf.el)))),
         h('div', { class: 'card' }, h('h2', { text: L('Default cut % by tier', '% de recorte por nivel') }),
           h('div', { class: 'row' }, tierF.map(function (t) { return lab(tierName(t[0]), t[1]); })))),
@@ -734,6 +735,27 @@
             nodes.push(h('div', { class: 'card', style: 'margin-bottom:14px' }, h('h2', { text: L('Eleni is still counted in your numbers', 'Eleni todavía cuenta en tus números') }), h('p', { class: 'small', style: 'margin:0 0 10px', text: L('Her costs and her income are still in your saved budget. This sets both to 0 and changes nothing else. You can still add amounts for her later in Budget.', 'Sus costos y su ingreso siguen en tu presupuesto guardado. Esto pone ambos en 0 y no cambia nada más. Después puedes ponerle montos en Presupuesto.') }), tb));
           }
         }
+        if (state.profile && state.profile.role === 'owner' && !cfg.adj2 && state.items.size) {
+          var ab = h('button', { class: 'btn', type: 'button', text: L('Apply these changes', 'Aplicar estos cambios') });
+          ab.addEventListener('click', function () {
+            var b = state.db.batch(), base = 'users/' + state.user.uid + '/', U = function (id, p) { if (state.items.has(id)) b.update(state.db.doc(base + 'items/' + id), p); };
+            ['i01', 'i02', 'i03', 'i06', 'i09', 'i14', 'i16'].forEach(function (id) { U(id, { cut: 0 }); });
+            U('i05', { tier: 'ess', cut: 0 }); U('i07', { amt: 200000, tier: 'ess', cut: 0 }); U('i18', { tier: 'ess', cut: 0 }); U('i20', { tier: 'ess', cut: 0 }); U('i21', { amt: 0 });
+            ['i22', 'i23', 'i24'].forEach(function (id) { U(id, { tier: 'flex', cut: 0.6 }); });
+            if (state.items.has('i19')) b.delete(state.db.doc(base + 'items/i19'));
+            if (!state.decs.has('d06')) b.set(state.db.doc(base + 'decisions/d06'), { name: { en: 'Severance for the 2 employees from last year (amount to be set)', es: 'Liquidación de los 2 empleados del año pasado (monto por definir)' }, cost: 0, cur: 'COP', type: 'one', status: 'plan', month: '2027-01', outcome: 'pending', boughtAt: 0 });
+            b.update(state.db.doc(base + 'config/main'), { adj2: true });
+            ab.disabled = true;
+            b.commit().then(function () { toast(L('Done. Fixed costs are protected now.', 'Listo. Los costos fijos quedaron protegidos.')); }, function (e) { ab.disabled = false; toast(e.message); });
+          });
+          nodes.push(h('div', { class: 'card', style: 'margin-bottom:14px' }, h('h2', { text: L('Changes to make your list workable', 'Cambios para que tu lista sea más viable') }),
+            h('ul', { class: 'small', style: 'margin:0 0 10px;padding-left:18px' },
+              [L('Fixed and never cut: administration, power, internet, taxes and fines, house cleaning, both car insurances, Feta insurance, Claude and Wix.', 'Fijos y sin recortes: administración, energía, internet, impuestos y multas, aseo de la casa, los dos seguros del carro, seguro de Feta, Claude y Wix.'),
+                L('Feta food goes from 300,000 to 200,000.', 'La comida de Feta baja de 300.000 a 200.000.'),
+                L('ChatGPT is removed and Rambox goes to 0.', 'ChatGPT se quita y Rambox pasa a 0.'),
+                L('Lifestyle and travel (outings, clothes, trips) can be cut down to 500,000 a month.', 'Estilo de vida y viajes (salidas, ropa, viajes) se pueden bajar hasta 500.000 al mes.'),
+                L('The severance for the 2 employees is added on Decide as a one-time cost, amount to be set.', 'La liquidación de los 2 empleados se agrega en Decidir como gasto único, monto por definir.')].map(function (t) { return h('li', { text: t }); })), ab));
+        }
         nodes.push(h('div', { class: 'hero' },
           h('div', { class: 'card' }, h('h2', { text: L('Available at month-end, after bills', 'Disponible a fin de mes, después de cuentas') }),
             h('div', { class: 'big' + (c.available < 0 ? ' neg' : '') }, fmt(c.available), h('span', { class: 'unit', text: 'COP' })),
@@ -769,14 +791,25 @@
         var ew = evalWeek(0), fc = { good: ['🌿', L('A good week so far', 'Buena semana hasta ahora')], warn: ['🧡', L('Keep an eye on it', 'Hay que cuidarlo')], bad: ['🌧️', L('A tough week', 'Una semana difícil')], mute: ['📝', L('No records yet this week', 'Aún sin registros esta semana')] }[ew.code];
         var wkCard = h('div', { class: 'card' }, h('h2', { text: L('This week', 'Esta semana') }), h('div', { class: 'wk-mini' }, h('span', { class: 'wk-face', 'aria-hidden': 'true', text: fc[0] }), h('div', null, h('b', { text: fc[1] }), h('p', { class: 'muted small', style: 'margin:4px 0 0', text: ew.recs.length ? ew.recs[0].text : '' }))), h('p', { style: 'margin:10px 0 0' }, h('a', { href: '#week', class: 'link', text: L('Open the weekly review →', 'Abrir la evaluación semanal →') })));
         nodes.push(h('div', { class: 'grid g2', style: 'margin-top:14px' }, covCard, wkCard));
+        // emergency account
+        (function () {
+          var pct = cfg.emergPct == null ? 0.5 : cfg.emergPct, left = c.sel.balAfter, mo = left > 0 ? left * pct : 0;
+          var p12 = BL.project(c, Date.now(), !!(cfg.cashBase) || state.log.size > 0, pct), tot = p12.months[p12.months.length - 1].emerg || 0;
+          nodes.push(h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', { text: '🛟 ' + L('Emergency account', 'Cuenta de emergencias') }),
+            h('p', { style: 'margin:0 0 6px' }, left > 0
+              ? L('Each month, of the ' + fmt(left) + ' that is left with the savings plan, ' + Math.round(pct * 100) + '% goes into a separate account: ', 'Cada mes, de los ' + fmt(left) + ' que sobran con el plan de ahorro, el ' + Math.round(pct * 100) + '% se aparta en una cuenta aparte: ')
+              : L('With the savings plan nothing is left over yet. As soon as something is, ' + Math.round(pct * 100) + '% goes into a separate account for emergencies.', 'Con el plan de ahorro todavía no sobra. Apenas sobre algo, el ' + Math.round(pct * 100) + '% se aparta en una cuenta aparte para emergencias.'),
+              left > 0 ? h('b', { class: 'mono', text: fmt(mo) + ' COP' }) : null),
+            h('p', { class: 'muted small', style: 'margin:0', text: L('In twelve months that adds up to ' + fmt(tot) + ' COP. You can change the percentage on Setup.', 'En doce meses eso suma ' + fmt(tot) + ' COP. Puedes cambiar el porcentaje en Ajustes.') })));
+        })();
         // projection
-        var pj = BL.project(c, Date.now(), !!(cfg.cashBase) || state.log.size > 0);
+        var pj = BL.project(c, Date.now(), !!(cfg.cashBase) || state.log.size > 0, cfg.emergPct == null ? 0.5 : cfg.emergPct);
         var q = h('tbody');
         pj.quarters.forEach(function (qq) {
           q.append(h('tr', null, h('td', null, h('b', { text: L('Q', 'T') + qq.n }), h('span', { class: 'muted small', text: ' ' + monthShort(qq.from) + '–' + monthShort(qq.to) })), h('td', { class: 'n mono', text: fmt(qq.income) }), h('td', { class: 'n mono', text: fmt(qq.cost) }), h('td', { class: 'n mono', text: qq.one ? '−' + fmt(qq.one) : '–' }),
-            h('td', { class: 'n mono ' + (qq.net < 0 ? 'neg' : 'pos'), text: (qq.net > 0 ? '+' : '') + fmt(qq.net) }), h('td', { class: 'n mono ' + (qq.cashPlan < 0 ? 'neg' : ''), text: fmt(qq.cashPlan) })));
+            h('td', { class: 'n mono ' + (qq.net < 0 ? 'neg' : 'pos'), text: (qq.net > 0 ? '+' : '') + fmt(qq.net) }), h('td', { class: 'n mono ' + (qq.cashPlan < 0 ? 'neg' : ''), text: fmt(qq.cashPlan) }), h('td', { class: 'n mono', text: fmt(qq.emerg) })));
         });
-        var qt = h('table', null, h('thead', null, h('tr', null, [L('Quarter', 'Trimestre'), L('Comes in', 'Entra'), L('Goes out (with the plan)', 'Sale (con el plan)'), L('One-time expenses', 'Gastos únicos'), L('Left over or short', 'Sobra o falta'), L('Money saved up by the end', 'Plata acumulada al final')].map(function (t, i) { return h('th', { class: i ? 'n' : '', text: t }); }))), q);
+        var qt = h('table', null, h('thead', null, h('tr', null, [L('Quarter', 'Trimestre'), L('Comes in', 'Entra'), L('Goes out (with the plan)', 'Sale (con el plan)'), L('One-time expenses', 'Gastos únicos'), L('Left over or short', 'Sobra o falta'), L('Money saved up by the end', 'Plata acumulada al final'), L('Of that, set aside for emergencies', 'De eso, aparte para emergencias')].map(function (t, i) { return h('th', { class: i ? 'n' : '', text: t }); }))), q);
         var legend = h('div', { class: 'legend' }, h('span', null, h('i', { class: 'sw plan' }), L('If we follow the savings plan', 'Si seguimos el plan de ahorro')), h('span', null, h('i', { class: 'sw now' }), L('If we keep spending the same', 'Si seguimos gastando igual')), h('span', null, h('i', { class: 'sw dia' }), L('One-time expense', 'Gasto único')));
         nodes.push(h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', { text: '📈 ' + L('The next twelve months, by quarter', 'Los próximos doce meses, por trimestre') }), h('p', { class: 'lead', style: 'margin:0 0 8px', text: (function () { var q1 = pj.quarters[0]; return L('From January to March, with the savings plan, ', 'De enero a marzo, con el plan de ahorro, ') + (q1.net >= 0 ? L('we have ' + fmt(q1.net) + ' left over.', 'nos sobran ' + fmt(q1.net) + '.') : L('we are ' + fmt(-q1.net) + ' short.', 'nos faltan ' + fmt(-q1.net) + '.')); })() }), legend, projChart(pj), h('div', { class: 'scroll', style: 'margin-top:10px' }, qt),
           h('p', { class: 'muted small', style: 'margin:10px 0 0', text: L('Uses the scenario “', 'Usa el escenario «') + nm(sc && sc.name) + L('”, today\'s costs and each one-time expense in its own month (the brakes in January). Cash starts from ', '», los costos de hoy y cada gasto único en su mes (los frenos en enero). El efectivo parte de ') + fmt(pj.start) + L(' at the end of this month.', ' al final de este mes.') + ((cfg.cashBase || 0) ? '' : L(' Your cash on Setup is 0, so type the real figure for a truer projection.', ' Tu efectivo en Ajustes está en 0: escribe la cifra real para una proyección más cierta.')) })));
@@ -1240,7 +1273,7 @@
     c.tierCut = c.tierCut || { ess: 0, fam: 0, flex: 0.15, disc: 0.35 };
     c.incomeLines = c.incomeLines || []; c.scenarios = c.scenarios && c.scenarios.length ? c.scenarios : [{ id: 's0', name: { en: 'Base only', es: 'Solo base' }, insp: 0, conv: 0, avg: 0, pct: 0.0033 }];
     ['usd', 'eur'].forEach(function (k) { if (!c[k]) c[k] = 1; });
-    if (c.buffer == null) c.buffer = 0.03; if (c.useBuffer == null) c.useBuffer = true; if (!c.mult) c.mult = 2; if (!c.level) c.level = 'mid';
+    if (c.emergPct == null) c.emergPct = 0.5; if (c.buffer == null) c.buffer = 0.03; if (c.useBuffer == null) c.useBuffer = true; if (!c.mult) c.mult = 2; if (!c.level) c.level = 'mid';
   }
   function refresh() {
     if (!state.profile) return;

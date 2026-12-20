@@ -123,7 +123,8 @@
 
   /* ---- Projection: next 12 months, in four quarters. One-off decisions carry a month ("YYYY-MM"). ---- */
   function ym(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
-  function project(c, nowMs, hasCash) {
+  function project(c, nowMs, hasCash, emergPct) {
+    emergPct = emergPct == null ? 0.5 : emergPct;
     var now = new Date(nowMs || Date.now()), cur = ym(now), sel = c.sel;
     var costNow = c.total, costPlan = c.total - c.saving;
     function plansFor(key, first) {
@@ -138,17 +139,17 @@
     }
     var p0 = plansFor(cur, true);
     var start = hasCash ? c.available - p0.one : 0;  // without real cash the line starts at zero and shows only what builds up
-    var months = [{ key: cur, label: new Date(now.getFullYear(), now.getMonth(), 1), current: true, income: null, one: p0.one, names: p0.names, cashNow: start, cashPlan: start }];
-    var cashNow = start, cashPlan = start;
+    var months = [{ key: cur, label: new Date(now.getFullYear(), now.getMonth(), 1), current: true, income: null, one: p0.one, names: p0.names, cashNow: start, cashPlan: start, emerg: 0 }];
+    var cashNow = start, cashPlan = start, emerg = 0;
     for (var i = 1; i <= 12; i++) {
       var d = new Date(now.getFullYear(), now.getMonth() + i, 1), key = ym(d), p = plansFor(key);
       var netNow = sel.income - costNow - p.one - p.mon, netPlan = sel.income - costPlan - p.one - p.mon;
-      cashNow += netNow; cashPlan += netPlan;
-      months.push({ key: key, label: d, income: sel.income, cost: costNow, costPlan: costPlan, one: p.one, mon: p.mon, names: p.names, netNow: netNow, netPlan: netPlan, cashNow: cashNow, cashPlan: cashPlan });
+      cashNow += netNow; cashPlan += netPlan; if (netPlan > 0) emerg += netPlan * emergPct;
+      months.push({ key: key, label: d, income: sel.income, cost: costNow, costPlan: costPlan, one: p.one, mon: p.mon, names: p.names, netNow: netNow, netPlan: netPlan, cashNow: cashNow, cashPlan: cashPlan, emerg: emerg });
     }
     var quarters = [0, 1, 2, 3].map(function (q) {
       var ms = months.slice(1 + q * 3, 4 + q * 3), sum = function (k) { return ms.reduce(function (a, m) { return a + m[k]; }, 0); };
-      return { n: q + 1, from: ms[0].label, to: ms[2].label, income: sum('income'), cost: sum('costPlan'), costNow: sum('cost'), one: sum('one') + sum('mon'), net: sum('netPlan'), netNow: sum('netNow'), cashNow: ms[2].cashNow, cashPlan: ms[2].cashPlan, months: ms };
+      return { n: q + 1, from: ms[0].label, to: ms[2].label, income: sum('income'), cost: sum('costPlan'), costNow: sum('cost'), one: sum('one') + sum('mon'), net: sum('netPlan'), netNow: sum('netNow'), cashNow: ms[2].cashNow, cashPlan: ms[2].cashPlan, emerg: ms[2].emerg, months: ms };
     });
     return { months: months, quarters: quarters, start: start };
   }
