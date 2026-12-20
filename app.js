@@ -1206,6 +1206,19 @@
         cur.value = n1.value = n2.value = ''; chg.disabled = false; say(L('Done. Use the new password next time you sign in.', 'Listo. La próxima vez ingresa con la clave nueva.'));
       }, function (e) { chg.disabled = false; say(authText(e), true); });
     });
+    var newMail = h('input', { type: 'email', autocomplete: 'off', placeholder: L('New email to sign in', 'Correo nuevo para ingresar'), style: 'width:100%;margin:6px 0' });
+    var mailBtn = h('button', { class: 'btn', type: 'button', text: L('Change my email', 'Cambiar mi correo') });
+    mailBtn.addEventListener('click', function () {
+      var ne = newMail.value.trim().toLowerCase();
+      if (!u) { say(L('Sign in again first.', 'Ingresa de nuevo primero.'), true); return; }
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ne)) { say(L('That email does not look right.', 'Ese correo no parece correcto.'), true); return; }
+      if (ne === email.toLowerCase()) { say(L('That is already your email.', 'Ese ya es tu correo.'), true); return; }
+      if (!cur.value) { say(L('Type your current password above first.', 'Escribe arriba tu clave actual primero.'), true); return; }
+      mailBtn.disabled = true; say(L('Working…', 'Procesando…'));
+      u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(email, cur.value)).then(function () { return u.verifyBeforeUpdateEmail(ne); }).then(function () {
+        mailBtn.disabled = false; say(L('We sent a link to ' + ne + '. Open it and your sign-in email changes. Then sign in with the new email.', 'Enviamos un enlace a ' + ne + '. Ábrelo y tu correo de ingreso cambia. Después ingresa con el correo nuevo.'));
+      }, function (e) { mailBtn.disabled = false; say(authText(e), true); });
+    });
     var rst = h('button', { class: 'ghost', type: 'button', text: L('Email me a link to reset it', 'Enviarme un correo para cambiarla') });
     rst.addEventListener('click', function () { rst.disabled = true; state.auth.sendPasswordResetEmail(email).then(function () { rst.disabled = false; say(L('Sent to ' + email + '. Check spam too.', 'Enviado a ' + email + '. Revisa también spam.')); }, function (e) { rst.disabled = false; say(authText(e), true); }); });
     var photoBtn = h('button', { class: 'ghost', type: 'button', text: L('Change my photo', 'Cambiar mi foto') });
@@ -1216,7 +1229,8 @@
       h('div', { class: 'crow' }, h('span', { text: L('Name', 'Nombre') }), h('span', { text: (state.profile && state.profile.name) || '' })),
       h('div', { class: 'crow' }, h('span', { text: L('Email to sign in', 'Correo para ingresar') }), h('b', { text: email })),
       h('div', { class: 'crow' }, h('span', { text: L('Role', 'Rol') }), h('span', { text: role })),
-      h('h3', { style: 'margin:16px 0 4px;font-size:15px', text: L('Change password', 'Cambiar la clave') }), cur, n1, n2, h('div', { class: 'acts', style: 'justify-content:flex-start' }, chg, showBtn, rst), msg,
+      h('h3', { style: 'margin:16px 0 4px;font-size:15px', text: L('Change password', 'Cambiar la clave') }), cur, n1, n2, h('div', { class: 'acts', style: 'justify-content:flex-start' }, chg, showBtn, rst),
+      h('h3', { style: 'margin:16px 0 4px;font-size:15px', text: L('Change the email I sign in with', 'Cambiar el correo con el que ingreso') }), h('p', { class: 'muted small', style: 'margin:0', text: L('Uses the current password typed above. We send a link to the new email to confirm it.', 'Usa la clave actual escrita arriba. Enviamos un enlace al correo nuevo para confirmarlo.') }), newMail, h('div', { class: 'acts', style: 'justify-content:flex-start' }, mailBtn), msg,
       h('div', { class: 'acts' }, photoBtn, closeBtn));
     var bg = h('div', { class: 'modal-bg' }, card), prevFocus = document.activeElement;
     function close() { bg.remove(); document.removeEventListener('keydown', onKey, true); if (prevFocus && prevFocus.focus) prevFocus.focus(); }
@@ -1419,6 +1433,7 @@
     if (!user) { showAuth(); return; }
     loadProfile(user).then(function (p) {
       state.profile = p;
+      try { var ue = (user.email || '').toLowerCase(); if (ue && p.email !== ue) { state.db.doc('users/' + user.uid).update({ email: ue }); p.email = ue; } } catch (e) { }
       var base = 'users/' + user.uid + '/';
       sub('cfg', state.db.doc(base + 'config/main'), true);
       sub('items', state.db.collection(base + 'items')); sub('decisions', state.db.collection(base + 'decisions')); sub('log', state.db.collection(base + 'log'));
