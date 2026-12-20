@@ -705,6 +705,21 @@
           sb.addEventListener('click', function () { loadSeed(sb); });
           nodes.push(h('div', { class: 'card', style: 'margin-bottom:14px' }, h('h2', { text: L('Your budget is empty', 'Tu presupuesto está vacío') }), h('p', { class: 'small', style: 'margin:0 0 10px', text: L('Load the family costs, income and planned purchases you already worked out. You can change everything afterwards.', 'Carga los costos, ingresos y compras planeadas de la familia que ya definiste. Después puedes cambiar todo.') }), sb));
         }
+        if (state.profile && state.profile.role === 'owner') {
+          var elItems = Array.from(state.items.values()).filter(function (i) { return i.group === 'eleni' && (i.amt || 0) > 0; });
+          var elInc = (cfg.incomeLines || []).filter(function (x) { return /eleni/i.test((x.name && (x.name.en || x.name.es)) || '') && (x.amt || 0) > 0; });
+          if (elItems.length || elInc.length) {
+            var tb = h('button', { class: 'btn', type: 'button', text: L('Set Eleni to 0', 'Poner a Eleni en 0') });
+            tb.addEventListener('click', function () {
+              var b = state.db.batch(), base = 'users/' + state.user.uid + '/';
+              elItems.forEach(function (i) { b.update(state.db.doc(base + 'items/' + i.id), { amt: 0 }); });
+              if (elInc.length) { var lines = clone(cfg.incomeLines).map(function (x) { if (/eleni/i.test((x.name && (x.name.en || x.name.es)) || '')) x.amt = 0; return x; }); b.update(state.db.doc(base + 'config/main'), { incomeLines: lines }); }
+              tb.disabled = true;
+              b.commit().then(function () { toast(L('Done. Eleni is at 0 and still optional.', 'Listo. Eleni quedó en 0 y sigue como opción.')); }, function (e) { tb.disabled = false; toast(e.message); });
+            });
+            nodes.push(h('div', { class: 'card', style: 'margin-bottom:14px' }, h('h2', { text: L('Eleni is still counted in your numbers', 'Eleni todavía cuenta en tus números') }), h('p', { class: 'small', style: 'margin:0 0 10px', text: L('Her costs and her income are still in your saved budget. This sets both to 0 and changes nothing else. You can still add amounts for her later in Budget.', 'Sus costos y su ingreso siguen en tu presupuesto guardado. Esto pone ambos en 0 y no cambia nada más. Después puedes ponerle montos en Presupuesto.') }), tb));
+          }
+        }
         nodes.push(h('div', { class: 'hero' },
           h('div', { class: 'card' }, h('h2', { text: L('Available at month-end, after bills', 'Disponible a fin de mes, después de cuentas') }),
             h('div', { class: 'big' + (c.available < 0 ? ' neg' : '') }, fmt(c.available), h('span', { class: 'unit', text: 'COP' })),
