@@ -52,7 +52,7 @@
   function compute(cfg, items, decisions, log, nowMs) {
     nowMs = nowMs || Date.now();
     var r = rates(cfg), rows = {}, total = 0, saving = 0, eurCosts = 0, usdCosts = 0;
-    var groups = {}, tiers = {};
+    var groups = {}, tiers = {}, remKey = ym(new Date(nowMs)), remActive = false, remTotal = 0;
     GROUPS.forEach(function (g) { groups[g] = { cop: 0, saving: 0, n: 0 }; });
     TIERS.forEach(function (t) { tiers[t] = { cop: 0, saving: 0 }; });
     items.forEach(function (it) {
@@ -61,6 +61,7 @@
       var sv = cop * cut;
       rows[it.id] = { native: native, cop: cop, cut: cut, saving: sv, after: cop - sv, ranged: it.lo != null && it.hi != null };
       total += cop; saving += sv;
+      if (it.remKey === remKey && it.rem != null) { remActive = true; remTotal += (+it.rem || 0) * costFactor(it.cur, r); } else remTotal += cop;
       var gk = GROUPS.indexOf(it.group) >= 0 ? it.group : 'house', g = groups[gk];
       g.cop += cop; g.saving += sv; g.n++;
       var t = tiers[it.tier] || (tiers[it.tier] = { cop: 0, saving: 0 });
@@ -97,7 +98,9 @@
     });
     var cash = (cfg.cashBase || 0) + delta;
     var billsPaid = (cfg.billsPaid || 0) + billsLogged;
-    var billsDue = Math.max(0, total - billsPaid);
+    var restLogged = 0;
+    log.forEach(function (e) { if (e.kind === 'bill' && e.at >= ms && e.at >= (cfg.restAt || 0)) restLogged += e.cop; });
+    var billsDue = remActive ? Math.max(0, remTotal - restLogged) : Math.max(0, total - billsPaid);
     var projected = cash + (cfg.confirmed || 0) - billsDue - (cfg.reserve || 0);
     var bought = 0;
     var decs = decisions.map(function (d) {
@@ -123,7 +126,7 @@
     return {
       r: r, rows: rows, total: total, saving: saving, after: total - saving, groups: groups, tiers: tiers,
       lowTotal: lowTotal, highTotal: highTotal, fixedCop: fixedCop, scenarios: scenarios, sel: sel,
-      cash: cash, billsPaid: billsPaid, billsDue: billsDue, projected: projected, bought: bought,
+      remActive: remActive, remTotal: remTotal, cash: cash, billsPaid: billsPaid, billsDue: billsDue, projected: projected, bought: bought,
       available: available, committed: committed, seasonNow: seasonNow, pending: pending, committedList: committedList, real: real, maxPurchase: maxPurchase, mult: mult, decs: decs,
       fx: { netEur: eurInc - eurCosts, netUsd: usdInc + sel.commUsd - usdCosts, eurCosts: eurCosts, usdCosts: usdCosts }
     };
