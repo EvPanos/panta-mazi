@@ -1255,7 +1255,7 @@
       state.db.doc('invites/' + e).set({ name: name.value.trim(), role: 'member', at: Date.now() }).then(function () { toast(L('Invited. Tell them to open the site and press Create account with this email.', 'Invitado. Dile que abra el sitio y pulse Crear cuenta con este correo.')); name.value = ''; email.value = ''; }, function (err) { toast(err.message); });
     });
     var el = h('section', null,
-      h('div', { class: 'page-title' }, h('h1', { text: L('Members', 'Miembros') }), h('p', { text: L('Everyone has a separate, private space. You cannot see theirs and they cannot see yours.', 'Cada persona tiene su espacio privado y separado. Tú no ves el suyo y ellos no ven el tuyo.') })),
+      h('div', { class: 'page-title' }, h('h1', { text: L('Members', 'Miembros') }), h('p', { text: L('Everyone has a separate, private space. You cannot see theirs and they cannot see yours. Use the ✕ (press twice) to remove someone.', 'Cada persona tiene su espacio privado y separado. Tú no ves el suyo y ellos no ven el tuyo. Usa la ✕ (dos veces) para retirar a alguien.') })),
       h('div', { class: 'card' }, h('h2', { text: L('Invite someone', 'Invitar a alguien') }),
         h('div', { class: 'row' }, h('label', { class: 'f', for: 'm-name' }, L('Name', 'Nombre'), name), h('label', { class: 'f', for: 'm-email' }, L('Their email', 'Su correo'), email), btn),
         h('p', { class: 'muted small', text: L('They then create their own account with that exact email and choose their own password. On first login they set up their own numbers.', 'Luego crean su cuenta con ese mismo correo y eligen su propia clave. En el primer ingreso definen sus propios números.') })),
@@ -1264,7 +1264,11 @@
     return {
       el: el, sync: function () {
         list.replaceChildren();
-        Array.from(state.users.values()).forEach(function (u) { list.append(h('div', { class: 'li' }, h('span', null, u.name || '', ' · ', h('span', { class: 'muted', text: u.email || '' })), h('span', { class: 'chip ' + (u.role === 'owner' ? 'good' : 'mute'), text: u.role === 'owner' ? L('Owner', 'Dueño') : L('Member', 'Miembro') }))); });
+        Array.from(state.users.values()).forEach(function (u) { list.append(h('div', { class: 'li' }, h('span', null, u.name || '', ' · ', h('span', { class: 'muted', text: u.email || '' })), h('span', { class: 'chip ' + (u.role === 'owner' ? 'good' : 'mute'), text: u.role === 'owner' ? L('Owner', 'Dueño') : L('Member', 'Miembro') }), (u.id !== state.user.uid ? delBtn(function () {
+          var em = (u.email || '').toLowerCase(), b = state.db.batch();
+          b.delete(state.db.doc('users/' + u.id)); if (em) b.delete(state.db.doc('invites/' + em));
+          b.commit().then(function () { toast(L('Removed. They can no longer sign in to the app. To let them back, invite them again.', 'Retirado. Ya no puede entrar a la app. Para que vuelva, invítalo de nuevo.')); }, function (err) { toast(err.message); });
+        }) : null))); });
         inv.replaceChildren();
         Array.from(state.invites.values()).filter(function (i) { return !Array.from(state.users.values()).some(function (u) { return u.email === i.id; }); }).forEach(function (i) {
           inv.append(h('div', { class: 'li' }, h('span', null, (i.name || '') + ' · ', h('span', { class: 'muted', text: i.id })), delBtnRaw(function () { state.db.doc('invites/' + i.id).delete(); })));
@@ -1624,6 +1628,7 @@
     var items = Array.from(state.items.values()).sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
     var decs = Array.from(state.decs.values()).sort(function (a, b) { return (a.boughtAt || 0) - (b.boughtAt || 0) || a.id.localeCompare(b.id); });
     state.calc = BL.compute(state.cfg, items, decs, Array.from(state.log.values()), Date.now());
+    window.__helpState = state;
     if (!built) buildAll();
     Object.keys(views).forEach(function (k) { views[k].sync(); });
     syncUI();
