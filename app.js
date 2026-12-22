@@ -485,6 +485,47 @@
       }
       q.value = amt.value = note.value = ''; item.value = ''; pull();
     });
+    function ymd(ms) { var d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    function openEdit(e) {
+      var eKind = h('select', { id: 'e-kind' }, h('option', { value: 'bill', text: L('Bill paid', 'Cuenta pagada') }), h('option', { value: 'spend', text: L('Other spending', 'Otro gasto') }), h('option', { value: 'income', text: L('Income received', 'Ingreso recibido') }));
+      var eAmt = h('input', { type: 'text', id: 'e-amt', inputmode: 'decimal', class: 'num', value: plain(e.amount != null ? e.amount : e.cop) });
+      var eCur = h('select', { id: 'e-cur' }, CURS().map(function (o) { return h('option', { value: o[0], text: o[1] }); }));
+      var eDate = h('input', { type: 'date', id: 'e-date', value: ymd(e.at) });
+      var eNote = h('input', { type: 'text', id: 'e-note', value: e.note || '' });
+      var eItem = h('select', { id: 'e-item' }, h('option', { value: '', text: L('(no budget line)', '(sin línea del presupuesto)') }));
+      Array.from(state.items.values()).sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).forEach(function (i) { eItem.append(h('option', { value: i.id, text: nm(i.name) })); });
+      eKind.value = e.kind || 'spend'; eCur.value = e.cur || 'COP'; eItem.value = (e.itemId && state.items.get(e.itemId)) ? e.itemId : '';
+      var hint = h('small', { class: 'muted' });
+      function hnt() { var q2 = convertInput(eAmt.value + ' ' + eCur.value, 'COP').v; hint.textContent = (eCur.value !== 'COP' && typeof q2 === 'number' && !isNaN(q2) && q2) ? '≈ ' + fmt(q2) + ' COP' : ''; }
+      eAmt.addEventListener('input', hnt); eCur.addEventListener('change', hnt); hnt();
+      var saveB = h('button', { class: 'btn', type: 'button', text: L('Save changes', 'Guardar cambios') }), closeB = h('button', { class: 'ghost', type: 'button', text: L('Cancel', 'Cancelar') });
+      var card = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'edit-title' },
+        h('h2', { id: 'edit-title', text: L('Edit entry', 'Editar registro') }),
+        h('p', { class: 'muted small', style: 'margin:0', text: L('Fix what the microphone got wrong. The Dashboard updates when you save.', 'Corrige lo que el micrófono entendió mal. El Panel se actualiza al guardar.') }),
+        h('label', { class: 'f', for: 'e-kind' }, L('Type', 'Tipo'), eKind),
+        h('div', { class: 'row' }, h('label', { class: 'f', for: 'e-amt' }, L('Amount', 'Monto'), eAmt, hint), h('label', { class: 'f', for: 'e-cur' }, L('Currency', 'Moneda'), eCur)),
+        h('label', { class: 'f', for: 'e-date' }, L('Date', 'Fecha'), eDate),
+        h('label', { class: 'f', for: 'e-note' }, L('Note', 'Nota'), eNote),
+        h('label', { class: 'f', for: 'e-item' }, L('Budget line (for bills)', 'Línea del presupuesto (para cuentas)'), eItem),
+        h('div', { class: 'acts' }, closeB, saveB));
+      var bg = h('div', { class: 'modal-bg' }, card), prev = document.activeElement;
+      function close() { bg.remove(); document.removeEventListener('keydown', onKey, true); if (prev && prev.focus) prev.focus(); }
+      function onKey(ev) { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } }
+      document.addEventListener('keydown', onKey, true);
+      closeB.addEventListener('click', close); bg.addEventListener('click', function (ev) { if (ev.target === bg) close(); });
+      saveB.addEventListener('click', function () {
+        var cv = convertInput(eAmt.value, eCur.value), v = cv.v;
+        if (v === null || isNaN(v) || v <= 0) { toast(L('Type an amount first.', 'Escribe primero un monto.')); return; }
+        var c = state.calc, f = eKind.value === 'income' ? BL.incFactor(eCur.value, c.r) : BL.costFactor(eCur.value, c.r);
+        var ds = eDate.value || ymd(e.at), at = ds === ymd(e.at) ? e.at : (ds === today() ? Date.now() : new Date(ds + 'T12:00:00').getTime());
+        var iid = eItem.value || '';
+        if (eKind.value === 'bill' && !iid && eNote.value.trim()) { var mt = parseQuick(eNote.value); if (mt.item) iid = mt.item; }
+        if (eKind.value !== 'bill') iid = eItem.value || '';
+        save('log/' + e.id, { at: at, kind: eKind.value, amount: v, cur: eCur.value, cop: v * f, note: eNote.value.trim(), itemId: iid }, 'update');
+        toast(L('✓ Entry updated.', '✓ Registro actualizado.')); close();
+      });
+      document.body.append(bg); setTimeout(function () { eAmt.focus(); eAmt.select(); }, 30);
+    }
     el = h('section', null,
       h('div', { class: 'page-title' }, h('h1', { text: L('Log', 'Registro') }), h('p', { text: L('Write what happened in one line. The cash on the Dashboard follows.', 'Escribe lo que pasó en una línea. El efectivo del Panel lo sigue.') })),
       h('div', { class: 'card' }, h('h2', { text: L('Quick entry', 'Registro rápido') }),
@@ -531,9 +572,11 @@
         entries.slice(0, 120).forEach(function (e) {
           var it = e.itemId && state.items.get(e.itemId), d = new Date(e.at);
           var k = e.kind === 'income' ? ['good', L('Income', 'Ingreso')] : e.kind === 'bill' ? ['warn', L('Bill', 'Cuenta')] : ['mute', L('Spending', 'Gasto')];
+          var edB = h('button', { class: 'ghost', type: 'button', title: L('Edit', 'Editar'), 'aria-label': L('Edit entry', 'Editar registro'), text: '✎', style: 'padding:2px 8px;margin-right:4px' });
+          edB.addEventListener('click', function () { openEdit(e); });
           list.append(h('div', { class: 'li' },
             h('div', null, h('span', { class: 'chip ' + k[0], text: k[1] }), ' ', h('span', { text: (e.note || '') + (it ? ' · ' + nm(it.name) : '') }), h('div', { class: 'muted small', text: d.toLocaleDateString(lang() === 'es' ? 'es-CO' : 'en-US') + (e.cur !== 'COP' ? ' · ' + fmt(e.amount) + ' ' + e.cur : '') })),
-            h('div', { class: 'r' }, (e.kind === 'income' ? '+' : '−') + fmt(e.cop) + ' ', delBtn(function () { save('log/' + e.id, null, 'delete'); }))));
+            h('div', { class: 'r' }, (e.kind === 'income' ? '+' : '−') + fmt(e.cop) + ' ', edB, delBtn(function () { save('log/' + e.id, null, 'delete'); }))));
         });
       }
     };
