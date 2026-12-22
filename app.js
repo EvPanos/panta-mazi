@@ -431,19 +431,27 @@
   }
 
   /* ---------- LOG ---------- */
-  var STOP = { the: 1, for: 1, and: 1, del: 1, con: 1, car: 1, pet: 1, new: 1, one: 1, mes: 1, los: 1, las: 1, una: 1, que: 1 };
+  var STOP = { para: 1, por: 1, pague: 1, pago: 1, pagos: 1, pagar: 1, pagado: 1, pagada: 1, pesos: 1, peso: 1, cuenta: 1, cuentas: 1, estos: 1, estas: 1, este: 1, esta: 1, paid: 1, pay: 1, payment: 1, with: 1, from: 1, porque: 1, voy: 1, sigue: 1, the: 1, for: 1, and: 1, del: 1, con: 1, car: 1, pet: 1, new: 1, one: 1, mes: 1, los: 1, las: 1, una: 1, que: 1 };
   function words(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 3 && !STOP[w] && !/^\d+$/.test(w); }); }
   function parseQuick(text) {
     var out = { kind: 'spend', amt: '', cur: 'COP', note: text.trim(), item: '' };
     var m = text.match(/(\d[\d.,]*)\s*(k|mil|m|millones|millon|mm)?\b/i);
     if (m) { var v = BL.parseAmt(m[1] + (m[2] || '')); if (v && !isNaN(v)) out.amt = String(v); }
     if (/\b(usd|dollars?|dolares|dólares)\b/i.test(text)) out.cur = 'USD'; else if (/\b(eur|euros?)\b|€/i.test(text)) out.cur = 'EUR';
-    var tw = words(text), best = 0;
+    var tw = words(text), best = 0, second = 0, bestId = '', decBest = 0;
     state.items.forEach(function (it) {
       var iw = words(nm(it.name) + ' ' + (it.name && it.name.en || '') + ' ' + (it.name && it.name.es || '')), sc = 0;
       tw.forEach(function (w) { if (iw.indexOf(w) >= 0) sc++; });
-      if (sc > best) { best = sc; out.item = it.id; }
+      if (sc > best) { second = best; best = sc; bestId = it.id; } else if (sc > second) second = sc;
     });
+    // planned purchases (sofa, watch...) are not budget lines: if the text fits one of them as well or better, do not force a budget line
+    state.decs.forEach(function (d) {
+      var dw = words(nm(d.name) + ' ' + (d.name && d.name.en || '') + ' ' + (d.name && d.name.es || '')), sc = 0;
+      tw.forEach(function (w) { if (dw.indexOf(w) >= 0) sc++; });
+      if (sc > decBest) decBest = sc;
+    });
+    // only a clear, unique match counts; long notes need two shared words; a tie or a better planned-purchase match means no line
+    if (best >= 1 && best > second && best > decBest && (tw.length <= 6 || best >= 2)) out.item = bestId;
     if (/(received|got paid|arrived|income|commission|salary|deposit|cobr|recib|lleg|comisi|salario|ingreso|me pagaron)/i.test(text)) { out.kind = 'income'; out.item = ''; }
     else if (out.item) out.kind = 'bill';
     return out;
@@ -477,7 +485,7 @@
       var c = state.calc, f = kind.value === 'income' ? BL.incFactor(cur.value, c.r) : BL.costFactor(cur.value, c.r);
       var ds = date.value || today(), at = ds === today() ? Date.now() : new Date(ds + 'T12:00:00').getTime();
       var iid = item.value || '';
-      if (kind.value === 'bill' && !iid && note.value.trim()) { var mt = parseQuick(note.value); if (mt.item) iid = mt.item; }
+      if (kind.value === 'bill' && !iid && note.value.trim()) { var mt = parseQuick(note.value); if (mt.item) iid = mt.item; else toast(L('No budget line chosen: it is subtracted from the total. Tap ✎ on the entry to pick the line.', 'Sin línea elegida: se resta del total. Toca ✎ en el registro para elegir la línea.')); }
       save('log/' + newId('e'), { at: at, kind: kind.value, amount: v, cur: cur.value, cop: v * f, note: note.value.trim(), itemId: iid }, 'set');
       if (kind.value === 'bill' && iid && state.items.get(iid)) {
         var rw0 = c.rows[iid], left0 = rw0 ? Math.max(0, rw0.left - v * f) : 0, nm0 = nm(state.items.get(iid).name);
