@@ -114,11 +114,18 @@
       if (rw.state === 'paid') paidLines++; else if (rw.base > 0) openLines++;
     });
     var billsDue = Math.max(0, leftSum - unmatched - (remActive ? 0 : (cfg.billsPaid || 0)));
+    // family savings pocket: every month, from day 1, the reserve goes into the pocket whatever happens
+    var pkNow = ym(new Date(nowMs)), pkStart = cfg.pocketStart || pkNow, pkReserve = cfg.reserve || 0;
+    var pkMonths = Math.max(0, (+pkNow.slice(0, 4) - +pkStart.slice(0, 4)) * 12 + (+pkNow.slice(5) - +pkStart.slice(5)) + 1);
+    var pocket = (cfg.pocketBase || 0) + pkReserve * pkMonths;
     var projected = cash + (cfg.confirmed || 0) - billsDue - (cfg.reserve || 0);
     var bought = 0;
+    // payments logged against a planned purchase (decId) count as planned spending and reduce what is still owed on that line
+    var paidDec = {}, noteDec = {}, noteAt = {};
+    log.forEach(function (e) { if (e.decId && e.kind !== 'income' && e.at >= cashAt) { paidDec[e.decId] = (paidDec[e.decId] || 0) + e.cop; if (e.note && e.at >= (noteAt[e.decId] || 0)) { noteAt[e.decId] = e.at; noteDec[e.decId] = e.note; } } });
     var decs = decisions.map(function (d) {
-      var cop = (d.cost || 0) * costFactor(d.cur, r);
-      return { d: d, cop: cop };
+      var full = (d.cost || 0) * costFactor(d.cur, r), paid = Math.min(paidDec[d.id] || 0, full), cop = Math.max(0, full - paid);
+      return { d: d, cop: cop, full: full, paid: paid, paidState: paid > 0 ? (cop <= 0.5 ? 'paid' : 'part') : '', paidNote: noteDec[d.id] || '' };
     });
     decs.forEach(function (x) {
       if (x.d.status === 'bought' && x.d.type !== 'monthly' && (x.d.boughtAt || 0) >= cashAt) bought += x.cop;
@@ -139,7 +146,7 @@
     return {
       r: r, rows: rows, total: total, saving: saving, after: total - saving, groups: groups, tiers: tiers,
       lowTotal: lowTotal, highTotal: highTotal, fixedCop: fixedCop, scenarios: scenarios, sel: sel,
-      remActive: remActive, remTotal: remTotal, unmatched: unmatched, paidLines: paidLines, openLines: openLines, cash: cash, billsPaid: billsPaid, billsDue: billsDue, projected: projected, bought: bought,
+      pocket: pocket, pocketMonths: pkMonths, reserve: pkReserve, remActive: remActive, remTotal: remTotal, unmatched: unmatched, paidLines: paidLines, openLines: openLines, cash: cash, billsPaid: billsPaid, billsDue: billsDue, projected: projected, bought: bought,
       available: available, committed: committed, seasonNow: seasonNow, pending: pending, committedList: committedList, real: real, maxPurchase: maxPurchase, mult: mult, decs: decs,
       fx: { netEur: eurInc - eurCosts, netUsd: usdInc + sel.commUsd - usdCosts, eurCosts: eurCosts, usdCosts: usdCosts }
     };
@@ -169,13 +176,14 @@
     for (var i = 1; i <= 12; i++) {
       var d = new Date(now.getFullYear(), now.getMonth() + i, 1), key = ym(d), p = plansFor(key);
       var contNow = costNow * contPct, cont = costPlan * contPct;
-      var netNow = sel.income - costNow - p.one - p.mon - contNow, netPlan = sel.income - costPlan - p.one - p.mon - cont;
+      var pk = c.reserve || 0;
+      var netNow = sel.income - costNow - p.one - p.mon - contNow - pk, netPlan = sel.income - costPlan - p.one - p.mon - cont - pk;
       cashNow += netNow; cashPlan += netPlan; if (netPlan > 0) emerg += netPlan * emergPct;
-      months.push({ key: key, label: d, income: sel.income, cost: costNow, costPlan: costPlan, one: p.one, mon: p.mon, cont: cont, season: p.season, seasonNames: p.seasonNames, other: p.other, otherNames: p.otherNames, names: p.names, netNow: netNow, netPlan: netPlan, cashNow: cashNow, cashPlan: cashPlan, emerg: emerg });
+      months.push({ pocket: pk, pocketBal: (c.pocket || 0) + pk * i, key: key, label: d, income: sel.income, cost: costNow, costPlan: costPlan, one: p.one, mon: p.mon, cont: cont, season: p.season, seasonNames: p.seasonNames, other: p.other, otherNames: p.otherNames, names: p.names, netNow: netNow, netPlan: netPlan, cashNow: cashNow, cashPlan: cashPlan, emerg: emerg });
     }
     var quarters = [0, 1, 2, 3].map(function (q) {
       var ms = months.slice(1 + q * 3, 4 + q * 3), sum = function (k) { return ms.reduce(function (a, m) { return a + m[k]; }, 0); };
-      return { n: q + 1, from: ms[0].label, to: ms[2].label, income: sum('income'), cost: sum('costPlan'), costNow: sum('cost'), one: sum('one') + sum('mon') + sum('cont'), net: sum('netPlan'), netNow: sum('netNow'), cashNow: ms[2].cashNow, cashPlan: ms[2].cashPlan, emerg: ms[2].emerg, months: ms };
+      return { n: q + 1, from: ms[0].label, to: ms[2].label, income: sum('income'), cost: sum('costPlan'), costNow: sum('cost'), one: sum('one') + sum('mon') + sum('cont') + sum('pocket'), pocketEnd: ms[2].pocketBal, net: sum('netPlan'), netNow: sum('netNow'), cashNow: ms[2].cashNow, cashPlan: ms[2].cashPlan, emerg: ms[2].emerg, months: ms };
     });
     return { months: months, quarters: quarters, start: start };
   }
@@ -205,7 +213,7 @@
   function forecast(c, items, pj, o) {
     o = o || {};
     var mult = o.mult || c.mult || 2, m = pj.months[1], m2 = pj.months[2], m3 = pj.months[3];
-    var lumps = m.one + m.mon, need = lumps + m.cont, short = Math.max(0, -m.netPlan);
+    var lumps = m.one + m.mon, need = lumps + m.cont + (m.pocket || 0), short = Math.max(0, -m.netPlan);
     var lowInc = c.scenarios.reduce(function (a, s) { return Math.min(a, s.income); }, Infinity), worst = m.netPlan - (m.income - lowInc);
     var cuts = [], remain = 0;
     if (short > 0 && m.income > 0) {

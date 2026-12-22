@@ -317,7 +317,7 @@
           Object.keys(f).forEach(function (k) { f[k].sync(d); });
           cop.textContent = fmt(x.cop); verd.replaceChildren(chip(x.v.code));
           room.textContent = x.v.code === 'B' ? '–' : (x.v.headroom >= 0 ? '+' : '') + fmt(x.v.headroom);
-          msg.textContent = decMsg(x.v, d.type, state.calc.mult);
+          msg.textContent = (x.paid > 0 ? (x.paidState === 'paid' ? L('✓ Paid ', '✓ Pagado ') + fmt(x.paid) + '. ' : L('Planned ', 'Planeado ') + fmt(x.full) + L(': paid ', ': pagado ') + fmt(x.paid) + L(', ', ', ') + fmt(x.cop) + L(' left for ', ' quedan para ') + (d.month ? monthLong(d.month) : L('later', 'después')) + '. ' + (x.paidNote ? '“' + x.paidNote + '” ' : '')) : '') + decMsg(x.v, d.type, state.calc.mult);
         }
       };
     }
@@ -434,11 +434,11 @@
   var STOP = { para: 1, por: 1, pague: 1, pago: 1, pagos: 1, pagar: 1, pagado: 1, pagada: 1, pesos: 1, peso: 1, cuenta: 1, cuentas: 1, estos: 1, estas: 1, este: 1, esta: 1, paid: 1, pay: 1, payment: 1, with: 1, from: 1, porque: 1, voy: 1, sigue: 1, the: 1, for: 1, and: 1, del: 1, con: 1, car: 1, pet: 1, new: 1, one: 1, mes: 1, los: 1, las: 1, una: 1, que: 1 };
   function words(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 3 && !STOP[w] && !/^\d+$/.test(w); }); }
   function parseQuick(text) {
-    var out = { kind: 'spend', amt: '', cur: 'COP', note: text.trim(), item: '' };
+    var out = { kind: 'spend', amt: '', cur: 'COP', note: text.trim(), item: '', dec: '' };
     var m = text.match(/(\d[\d.,]*)\s*(k|mil|m|millones|millon|mm)?\b/i);
     if (m) { var v = BL.parseAmt(m[1] + (m[2] || '')); if (v && !isNaN(v)) out.amt = String(v); }
     if (/\b(usd|dollars?|dolares|dólares)\b/i.test(text)) out.cur = 'USD'; else if (/\b(eur|euros?)\b|€/i.test(text)) out.cur = 'EUR';
-    var tw = words(text), best = 0, second = 0, bestId = '', decBest = 0;
+    var tw = words(text), best = 0, second = 0, bestId = '', decBest = 0, decSecond = 0, decId = '';
     state.items.forEach(function (it) {
       var iw = words(nm(it.name) + ' ' + (it.name && it.name.en || '') + ' ' + (it.name && it.name.es || '')), sc = 0;
       tw.forEach(function (w) { if (iw.indexOf(w) >= 0) sc++; });
@@ -448,8 +448,9 @@
     state.decs.forEach(function (d) {
       var dw = words(nm(d.name) + ' ' + (d.name && d.name.en || '') + ' ' + (d.name && d.name.es || '')), sc = 0;
       tw.forEach(function (w) { if (dw.indexOf(w) >= 0) sc++; });
-      if (sc > decBest) decBest = sc;
+      if (sc > decBest) { decSecond = decBest; decBest = sc; decId = (d.status !== 'bought' && d.type !== 'monthly' && d.outcome !== 'drop') ? d.id : ''; } else if (sc > decSecond) decSecond = sc;
     });
+    if (decId && decBest >= 1 && decBest > decSecond && decBest > best) out.dec = decId;
     // only a clear, unique match counts; long notes need two shared words; a tie or a better planned-purchase match means no line
     if (best >= 1 && best > second && best > decBest && (tw.length <= 6 || best >= 2)) out.item = bestId;
     if (/(received|got paid|arrived|income|commission|salary|deposit|cobr|recib|lleg|comisi|salario|ingreso|me pagaron)/i.test(text)) { out.kind = 'income'; out.item = ''; }
@@ -467,6 +468,9 @@
     var note = h('input', { type: 'text', id: 'l-note' });
     var item = h('select', { id: 'l-item' }, h('option', { value: '', text: L('(no budget line)', '(sin línea del presupuesto)') }));
     var date = h('input', { type: 'date', id: 'l-date' });
+    var decSel = h('select', { id: 'l-dec' }, h('option', { value: '', text: L('(none)', '(ninguna)') }));
+    var decSig = '';
+    function decOpts() { return Array.from(state.decs.values()).filter(function (d) { return d.status !== 'bought' && d.type !== 'monthly' && d.outcome !== 'drop'; }).sort(function (a, b) { return (a.month || '').localeCompare(b.month || ''); }); }
     var saveBtn = h('button', { class: 'btn', type: 'button', text: L('Save entry', 'Guardar registro') });
     var strip = h('div', { class: 'strip' }), list = h('div', { class: 'list' });
     var itemSig = '';
@@ -475,7 +479,7 @@
     function pull() { hintLog(); eph.q = q.value; eph.lKind = kind.value; eph.lAmt = amt.value; eph.lCur = cur.value; eph.lNote = note.value; eph.lItem = item.value; eph.lDate = date.value; }
     [q, kind, amt, cur, note, item, date].forEach(function (x) { x.addEventListener('input', pull); x.addEventListener('change', pull); });
     function doFill() {
-      var p = parseQuick(q.value); kind.value = p.kind; amt.value = p.amt; cur.value = p.cur; note.value = p.note; item.value = p.item; pull();
+      var p = parseQuick(q.value); kind.value = p.kind; amt.value = p.amt; cur.value = p.cur; note.value = p.note; item.value = p.item; decSel.value = p.dec || ''; if (decSel.value !== (p.dec || '')) decSel.value = ''; pull();
       if (!p.amt) toast(L('I could not find an amount. Type it in the form.', 'No encontré un monto. Escríbelo en el formulario.'));
     }
     fill.addEventListener('click', doFill); q.addEventListener('keydown', function (e) { if (e.key === 'Enter') doFill(); });
@@ -484,14 +488,19 @@
       if (v === null || isNaN(v) || v <= 0) { toast(L('Type an amount first.', 'Escribe primero un monto.')); return; }
       var c = state.calc, f = kind.value === 'income' ? BL.incFactor(cur.value, c.r) : BL.costFactor(cur.value, c.r);
       var ds = date.value || today(), at = ds === today() ? Date.now() : new Date(ds + 'T12:00:00').getTime();
-      var iid = item.value || '';
-      if (kind.value === 'bill' && !iid && note.value.trim()) { var mt = parseQuick(note.value); if (mt.item) iid = mt.item; else toast(L('No budget line chosen: it is subtracted from the total. Tap ✎ on the entry to pick the line.', 'Sin línea elegida: se resta del total. Toca ✎ en el registro para elegir la línea.')); }
-      save('log/' + newId('e'), { at: at, kind: kind.value, amount: v, cur: cur.value, cop: v * f, note: note.value.trim(), itemId: iid }, 'set');
+      var iid = item.value || '', did = decSel.value || '';
+      if (!did && !iid && kind.value !== 'income' && note.value.trim()) { var md = parseQuick(note.value); if (md.dec) did = md.dec; }
+      if (did) iid = '';
+      var kd = did && kind.value === 'bill' ? 'spend' : kind.value;
+      if (kind.value === 'bill' && !iid && !did && note.value.trim()) { var mt = parseQuick(note.value); if (mt.item) iid = mt.item; else toast(L('No budget line chosen: it is subtracted from the total. Tap ✎ on the entry to pick the line.', 'Sin línea elegida: se resta del total. Toca ✎ en el registro para elegir la línea.')); }
+      save('log/' + newId('e'), { at: at, kind: kd, amount: v, cur: cur.value, cop: v * f, note: note.value.trim(), itemId: iid, decId: did }, 'set');
+      var dx = did && c.decs.filter(function (z) { return z.d.id === did; })[0];
+      if (dx) { var dl0 = Math.max(0, dx.cop - v * f); toast(dl0 <= 0.5 ? L('✓ Paid: ', '✓ Pagada: ') + nm(dx.d.name) : nm(dx.d.name) + L(': still to pay ', ': falta por pagar ') + fmt(dl0)); }
       if (kind.value === 'bill' && iid && state.items.get(iid)) {
         var rw0 = c.rows[iid], left0 = rw0 ? Math.max(0, rw0.left - v * f) : 0, nm0 = nm(state.items.get(iid).name);
         toast(left0 <= 0.5 ? L('✓ Paid: ', '✓ Pagada: ') + nm0 : nm0 + L(': still to pay ', ': falta por pagar ') + fmt(left0));
       }
-      q.value = amt.value = note.value = ''; item.value = ''; pull();
+      q.value = amt.value = note.value = ''; item.value = ''; decSel.value = ''; pull();
     });
     function ymd(ms) { var d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
     function openEdit(e) {
@@ -503,6 +512,9 @@
       var eItem = h('select', { id: 'e-item' }, h('option', { value: '', text: L('(no budget line)', '(sin línea del presupuesto)') }));
       Array.from(state.items.values()).sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).forEach(function (i) { eItem.append(h('option', { value: i.id, text: nm(i.name) })); });
       eKind.value = e.kind || 'spend'; eCur.value = e.cur || 'COP'; eItem.value = (e.itemId && state.items.get(e.itemId)) ? e.itemId : '';
+      var eDec = h('select', { id: 'e-dec' }, h('option', { value: '', text: L('(none)', '(ninguna)') }));
+      decOpts().forEach(function (d) { eDec.append(h('option', { value: d.id, text: nm(d.name) + (d.month ? ' · ' + d.month : '') })); });
+      eDec.value = (e.decId && state.decs.get(e.decId)) ? e.decId : ''; if (eDec.value !== (e.decId || '') && e.decId) eDec.value = '';
       var hint = h('small', { class: 'muted' });
       function hnt() { var q2 = convertInput(eAmt.value + ' ' + eCur.value, 'COP').v; hint.textContent = (eCur.value !== 'COP' && typeof q2 === 'number' && !isNaN(q2) && q2) ? '≈ ' + fmt(q2) + ' COP' : ''; }
       eAmt.addEventListener('input', hnt); eCur.addEventListener('change', hnt); hnt();
@@ -515,6 +527,7 @@
         h('label', { class: 'f', for: 'e-date' }, L('Date', 'Fecha'), eDate),
         h('label', { class: 'f', for: 'e-note' }, L('Note', 'Nota'), eNote),
         h('label', { class: 'f', for: 'e-item' }, L('Budget line (for bills)', 'Línea del presupuesto (para cuentas)'), eItem),
+        h('label', { class: 'f', for: 'e-dec' }, L('Or: planned purchase this pays', 'O: compra planeada que paga'), eDec),
         h('div', { class: 'acts' }, closeB, saveB));
       var bg = h('div', { class: 'modal-bg' }, card), prev = document.activeElement;
       function close() { bg.remove(); document.removeEventListener('keydown', onKey, true); if (prev && prev.focus) prev.focus(); }
@@ -526,10 +539,12 @@
         if (v === null || isNaN(v) || v <= 0) { toast(L('Type an amount first.', 'Escribe primero un monto.')); return; }
         var c = state.calc, f = eKind.value === 'income' ? BL.incFactor(eCur.value, c.r) : BL.costFactor(eCur.value, c.r);
         var ds = eDate.value || ymd(e.at), at = ds === ymd(e.at) ? e.at : (ds === today() ? Date.now() : new Date(ds + 'T12:00:00').getTime());
-        var iid = eItem.value || '';
-        if (eKind.value === 'bill' && !iid && eNote.value.trim()) { var mt = parseQuick(eNote.value); if (mt.item) iid = mt.item; }
+        var iid = eItem.value || '', did = eKind.value === 'income' ? '' : (eDec.value || '');
+        if (did) iid = '';
+        var kd = did && eKind.value === 'bill' ? 'spend' : eKind.value;
+        if (eKind.value === 'bill' && !iid && !did && eNote.value.trim()) { var mt = parseQuick(eNote.value); if (mt.item) iid = mt.item; }
         if (eKind.value !== 'bill') iid = eItem.value || '';
-        save('log/' + e.id, { at: at, kind: eKind.value, amount: v, cur: eCur.value, cop: v * f, note: eNote.value.trim(), itemId: iid }, 'update');
+        save('log/' + e.id, { at: at, kind: kd, amount: v, cur: eCur.value, cop: v * f, note: eNote.value.trim(), itemId: iid, decId: did }, 'update');
         toast(L('✓ Entry updated.', '✓ Registro actualizado.')); close();
       });
       document.body.append(bg); setTimeout(function () { eAmt.focus(); eAmt.select(); }, 30);
@@ -543,6 +558,7 @@
           h('label', { class: 'f', for: 'l-date' }, L('Date', 'Fecha'), date)),
         h('div', { class: 'row', style: 'margin-top:12px' },
           h('label', { class: 'f', for: 'l-note' }, L('Note', 'Nota'), note), h('label', { class: 'f', for: 'l-item' }, L('Budget line (for bills)', 'Línea del presupuesto (para cuentas)'), item)),
+        h('div', { class: 'row', style: 'margin-top:12px' }, h('label', { class: 'f', for: 'l-dec' }, L('Or: planned purchase this pays (sofa, watch…)', 'O: compra planeada que paga (sofá, reloj…)'), decSel)),
         h('div', { style: 'margin-top:12px' }, saveBtn)),
       h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', { text: L('Since you last set the cash', 'Desde que fijaste el efectivo') }), strip),
       h('h2', { class: 'muted', style: 'margin:18px 0 8px;font-size:14px', text: L('Entries', 'Registros') }),
@@ -570,6 +586,8 @@
           Array.from(state.items.values()).sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).forEach(function (i) { item.append(h('option', { value: i.id, text: nm(i.name) })); });
           item.value = keep || eph.lItem || '';
         }
+        var dsig = decOpts().map(function (d) { return d.id + nm(d.name) + (d.month || ''); }).join('|');
+        if (dsig !== decSig) { decSig = dsig; var keepD = decSel.value; decSel.replaceChildren(h('option', { value: '', text: L('(none)', '(ninguna)') })); decOpts().forEach(function (d) { decSel.append(h('option', { value: d.id, text: nm(d.name) + (d.month ? ' · ' + d.month : '') })); }); decSel.value = keepD || ''; }
         var s = function (l, v) { return h('div', null, h('span', { text: l }), h('b', { text: v })); };
         var entries = Array.from(state.log.values()).sort(function (a, b) { return b.at - a.at; });
         var since = entries.filter(function (e) { return e.at >= (cfg.cashAt || 0); });
@@ -578,12 +596,13 @@
         list.replaceChildren();
         if (!entries.length) list.append(h('div', { class: 'empty', text: L('No entries yet.', 'Sin registros aún.') }));
         entries.slice(0, 120).forEach(function (e) {
-          var it = e.itemId && state.items.get(e.itemId), d = new Date(e.at);
+          var it = e.itemId && state.items.get(e.itemId), dcx = e.decId && state.decs.get(e.decId), d = new Date(e.at);
           var k = e.kind === 'income' ? ['good', L('Income', 'Ingreso')] : e.kind === 'bill' ? ['warn', L('Bill', 'Cuenta')] : ['mute', L('Spending', 'Gasto')];
+          if (dcx) k = ['good', L('Planned', 'Planeado')];
           var edB = h('button', { class: 'ghost', type: 'button', title: L('Edit', 'Editar'), 'aria-label': L('Edit entry', 'Editar registro'), text: '✎', style: 'padding:2px 8px;margin-right:4px' });
           edB.addEventListener('click', function () { openEdit(e); });
           list.append(h('div', { class: 'li' },
-            h('div', null, h('span', { class: 'chip ' + k[0], text: k[1] }), ' ', h('span', { text: (e.note || '') + (it ? ' · ' + nm(it.name) : '') }), h('div', { class: 'muted small', text: d.toLocaleDateString(lang() === 'es' ? 'es-CO' : 'en-US') + (e.cur !== 'COP' ? ' · ' + fmt(e.amount) + ' ' + e.cur : '') })),
+            h('div', null, h('span', { class: 'chip ' + k[0], text: k[1] }), ' ', h('span', { text: (e.note || '') + (it ? ' · ' + nm(it.name) : '') + (dcx ? ' · ' + nm(dcx.name) : '') }), h('div', { class: 'muted small', text: d.toLocaleDateString(lang() === 'es' ? 'es-CO' : 'en-US') + (e.cur !== 'COP' ? ' · ' + fmt(e.amount) + ' ' + e.cur : '') })),
             h('div', { class: 'r' }, (e.kind === 'income' ? '+' : '−') + fmt(e.cop) + ' ', edB, delBtn(function () { save('log/' + e.id, null, 'delete'); }))));
         });
       }
@@ -597,6 +616,9 @@
     function lab(text, f, hint) { return h('label', { class: 'f' }, text, f.el, hint ? h('span', { class: 'hint', text: hint }) : null); }
     function cfgNum(key, o) { o = o || {}; if (!o.noconv) o.pick = true; var f = numField(function () { return plain(state.cfg[key] || 0); }, function (v) { state.cfg[key] = v; save('config/main', (function () { var p = {}; p[key] = v; return p; })()); }, o); fields.push(f); return f; }
     function cfgPct(key) { var f = numField(function () { return plain((state.cfg[key] || 0) * 100); }, function (v) { state.cfg[key] = v / 100; save('config/main', (function () { var p = {}; p[key] = v / 100; return p; })()); }, { noconv: true }); fields.push(f); return f; }
+    var pkStart = h('input', { type: 'month', id: 'pk-start' });
+    pkStart.addEventListener('change', function () { if (!/^\d{4}-\d{2}$/.test(pkStart.value)) return; state.cfg.pocketStart = pkStart.value; save('config/main', { pocketStart: pkStart.value }); });
+    fields.push({ sync: function () { if (document.activeElement !== pkStart) pkStart.value = state.cfg.pocketStart || thisMonth(); } });
     var cashNow = h('span', { class: 'mono' });
     var rateBox = h('div', { class: 'ratebox' }), rateTxt = h('div', { class: 'rate-vals' }), rateMeta = h('p', { class: 'muted small', style: 'margin:6px 0 0' });
     var rateBtn = h('button', { class: 'btn sec small', type: 'button', text: L('Refresh now', 'Actualizar ahora'), onclick: function () { loadRates(true); } });
@@ -657,7 +679,9 @@
             h('div', { class: 'row' }, h('label', { class: 'f', for: 'cash-in' }, L('Type what you have today', 'Escribe lo que tienes hoy'), h('div', { class: 'pick' }, h('div', { class: 'pick-row' }, cashIn, cashCur), cashHint)), cashBtn),
             h('div', { class: 'row' }, lab(L('Income CONFIRMED still to arrive this month (COP)', 'Ingreso CONFIRMADO que aún llega este mes (COP)'), cfgNum('confirmed'), L('Only money that is certain.', 'Solo dinero seguro.')),
               lab(L('Bills already paid before you started logging (COP)', 'Cuentas ya pagadas antes de empezar a registrar (COP)'), cfgNum('billsPaid'), L('Logged bills are added automatically.', 'Las cuentas registradas se suman solas.'))),
-            lab(L('Untouchable reserve (COP)', 'Reserva intocable (COP)'), cfgNum('reserve'), L('Never counted as spendable.', 'Nunca se cuenta como gastable.')))),
+            lab(L('Family savings each month (COP)', 'Ahorro familiar cada mes (COP)'), cfgNum('reserve'), L('Leaves the month on day 1 and goes into the family savings pocket. Never counted as spendable.', 'Sale del mes el día 1 y entra al bolsillo de ahorro familiar. Nunca se cuenta como gastable.')),
+            h('div', { class: 'row' }, lab(L('Family savings pocket: balance before this month (COP)', 'Bolsillo de ahorro familiar: saldo antes de este mes (COP)'), cfgNum('pocketBase'), L('What was already saved. Use 0 if it starts empty.', 'Lo que ya estaba ahorrado. Pon 0 si empieza vacío.')),
+              lab(L('Counting from (month)', 'Contando desde (mes)'), { el: pkStart }, L('The first month that put money into the pocket.', 'El primer mes que puso plata en el bolsillo.'))))),
         h('div', { class: 'card' }, h('h2', { text: L('The rule and the plan', 'La regla y el plan') }),
           h('div', { class: 'form' },
             lab(L('Month-end cash must be at least … × the cost', 'El efectivo a fin de mes debe ser al menos … × el costo'), cfgNum('mult', { noconv: true })),
@@ -992,7 +1016,7 @@
             h('div', { class: 'big' + (c.real < 0 ? ' neg' : '') }, (c.real < 0 ? '−' : '') + fmt(Math.abs(c.real)), h('span', { class: 'unit', text: 'COP' })),
             h('p', { class: 'muted small', style: 'margin:6px 0 0', text: c.real >= 0 ? L('After the bills of the month and the reserve, this is what is left.', 'Después de las cuentas del mes y la reserva, esto es lo que queda.') : L('After the bills of the month and the reserve, this is what is missing.', 'Después de las cuentas del mes y la reserva, esto es lo que falta.') }),
             h('div', { class: 'calc' },
-              [[L('Money we have today', 'Plata que tenemos hoy'), c.cash, 1], [L('Money still to arrive this month', 'Plata que todavía llega este mes'), cfg.confirmed || 0, 1], [c.remActive ? L('Bills still to pay from today to month-end', 'Cuentas que faltan pagar de hoy a fin de mes') : L('Monthly bills still to pay', 'Cuentas del mes por pagar'), c.billsDue, -1], [L('Seasonal and surprise costs this month', 'Gastos de temporada e imprevistos de este mes'), c.seasonNow, -1], [L('Purchases you approved this month', 'Compras que aprobaste este mes'), c.committed - c.seasonNow + c.bought, -1], [L('Reserve we do not touch', 'Reserva que no se toca'), cfg.reserve || 0, -1]].filter(function (r) { return r[1]; }).map(function (r) { return h('div', { class: 'crow' }, h('span', { text: (r[2] > 0 ? '+ ' : '− ') + r[0] }), h('span', { class: 'mono', text: fmt(r[1]) })); }),
+              [[L('Money we have today', 'Plata que tenemos hoy'), c.cash, 1], [L('Money still to arrive this month', 'Plata que todavía llega este mes'), cfg.confirmed || 0, 1], [c.remActive ? L('Bills still to pay from today to month-end', 'Cuentas que faltan pagar de hoy a fin de mes') : L('Monthly bills still to pay', 'Cuentas del mes por pagar'), c.billsDue, -1], [L('Seasonal and surprise costs this month', 'Gastos de temporada e imprevistos de este mes'), c.seasonNow, -1], [L('Purchases you approved this month', 'Compras que aprobaste este mes'), c.committed - c.seasonNow + c.bought, -1], [L('Family savings (goes to the pocket)', 'Ahorro familiar (va al bolsillo)'), cfg.reserve || 0, -1]].filter(function (r) { return r[1]; }).map(function (r) { return h('div', { class: 'crow' }, h('span', { text: (r[2] > 0 ? '+ ' : '− ') + r[0] }), h('span', { class: 'mono', text: fmt(r[1]) })); }),
               h('div', { class: 'crow tot' }, h('span', { text: L('= Available', '= Disponible') }), h('span', { class: 'mono' + (c.real < 0 ? ' neg' : ''), text: (c.real < 0 ? '−' : '') + fmt(Math.abs(c.real)) }))),
             (function () { var rb = h('button', { class: 'btn sec small', type: 'button', text: c.remActive ? L('See or change what is left to pay this month', 'Ver o cambiar lo que falta pagar este mes') : L('Count only what is left to pay this month', 'Contar solo lo que falta pagar este mes') }); rb.addEventListener('click', openRest); return h('p', { style: 'margin:10px 0 0' }, rb, h('span', { class: 'muted small', style: 'margin-left:8px', text: c.remActive ? L('From next month the normal monthly costs count again.', 'Desde el mes que viene vuelven a contar los costos normales del mes.') : L('Today is mid-month, so most bills may be paid already.', 'Hoy ya vamos a mitad de mes: muchas cuentas pueden estar pagadas.') })); })(),
             c.paidLines > 0 ? h('p', { class: 'muted small', style: 'margin:6px 0 0', text: L('✓ ' + c.paidLines + (c.paidLines === 1 ? ' bill paid this month' : ' bills paid this month') + ' · ' + c.openLines + ' still to pay', '✓ ' + c.paidLines + (c.paidLines === 1 ? ' cuenta pagada este mes' : ' cuentas pagadas este mes') + ' · ' + c.openLines + ' por pagar') }) : null,
@@ -1019,6 +1043,7 @@
           rows.push([L('Monthly costs, following the plan', 'Costos del mes, cumpliendo el plan'), m.costPlan, -1]);
           if (m.season > 0) rows.push([L('Seasonal costs: ', 'Gastos de temporada: ') + m.seasonNames.map(function (x) { return nm(x.d.name); }).join(', '), m.season, -1]);
           if (m.other + m.mon > 0) rows.push([L('Planned purchases and commitments', 'Compras y compromisos planeados'), m.other + m.mon, -1]);
+          if (m.pocket > 0) rows.push([L('Family savings pocket (every month)', 'Ahorro familiar al bolsillo (cada mes)'), m.pocket, -1]);
           rows.push([L('Cushion for surprises (' + Math.round((cfg.contPct || 0) * 100) + '%)', 'Colchón para imprevistos (' + Math.round((cfg.contPct || 0) * 100) + '%)'), m.cont, -1]);
           // recommendations
           if (f.short > 0) {
@@ -1072,6 +1097,15 @@
         var ew = evalWeek(0), fc = { good: ['🌿', L('A good week so far', 'Buena semana hasta ahora')], warn: ['🧡', L('Keep an eye on it', 'Hay que cuidarlo')], bad: ['🌧️', L('A tough week', 'Una semana difícil')], mute: ['📝', L('No records yet this week', 'Aún sin registros esta semana')] }[ew.code];
         var wkCard = h('div', { class: 'card' }, h('h2', { text: L('This week', 'Esta semana') }), h('div', { class: 'wk-mini' }, h('span', { class: 'wk-face', 'aria-hidden': 'true', text: fc[0] }), h('div', null, h('b', { text: fc[1] }), h('p', { class: 'muted small', style: 'margin:4px 0 0', text: ew.recs.length ? ew.recs[0].text : '' }))), h('p', { style: 'margin:10px 0 0' }, h('a', { href: '#week', class: 'link', text: L('Open the weekly review →', 'Abrir la evaluación semanal →') })));
         nodes.push(h('div', { class: 'grid g2', style: 'margin-top:14px' }, covCard, wkCard));
+        // family savings pocket
+        (function () {
+          if (!(c.reserve > 0 || cfg.pocketBase > 0)) return;
+          var p12 = BL.project(c, Date.now(), !!(cfg.cashBase) || state.log.size > 0, cfg.emergPct == null ? 0.5 : cfg.emergPct, cfg.contPct), ms3 = p12.months[3], ms12 = p12.months[p12.months.length - 1];
+          nodes.push(h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', { text: '🏦 ' + L('Family savings pocket', 'Bolsillo de ahorro familiar') }),
+            h('div', { class: 'big mono', style: 'font-size:28px;margin:4px 0', text: fmt(c.pocket) + ' COP' }),
+            h('p', { class: 'muted small', style: 'margin:0 0 6px', text: L('Every month, from day 1, ' + fmt(c.reserve) + ' leaves the month and goes into this pocket, whatever the month brings. It does not count as money to spend.', 'Cada mes, desde el día 1, salen ' + fmt(c.reserve) + ' del mes y entran a este bolsillo, pase lo que pase. No cuenta como plata para gastar.') }),
+            h('p', { class: 'small', style: 'margin:0', text: L('In ' + c.pocketMonths + ' month(s) so far' + (cfg.pocketBase ? ', starting from ' + fmt(cfg.pocketBase) : '') + '. By ' + monthLong(ms3.key) + ': ' + fmt(ms3.pocketBal) + '. By ' + monthLong(ms12.key) + ': ' + fmt(ms12.pocketBal) + '.', 'Van ' + c.pocketMonths + ' mes(es)' + (cfg.pocketBase ? ', desde ' + fmt(cfg.pocketBase) : '') + '. A ' + monthLong(ms3.key) + ': ' + fmt(ms3.pocketBal) + '. A ' + monthLong(ms12.key) + ': ' + fmt(ms12.pocketBal) + '.') })));
+        })();
         // emergency account
         (function () {
           var pct = cfg.emergPct == null ? 0.5 : cfg.emergPct, left = c.sel.balAfter, mo = left > 0 ? left * pct : 0;
@@ -1090,7 +1124,7 @@
           q.append(h('tr', null, h('td', null, h('b', { text: L('Q', 'T') + qq.n }), h('span', { class: 'muted small', text: ' ' + monthShort(qq.from) + '–' + monthShort(qq.to) })), h('td', { class: 'n mono', text: fmt(qq.income) }), h('td', { class: 'n mono', text: fmt(qq.cost) }), h('td', { class: 'n mono', text: qq.one ? '−' + fmt(qq.one) : '–' }),
             h('td', { class: 'n mono ' + (qq.net < 0 ? 'neg' : 'pos'), text: (qq.net > 0 ? '+' : '') + fmt(qq.net) }), h('td', { class: 'n mono ' + (qq.cashPlan < 0 ? 'neg' : ''), text: fmt(qq.cashPlan) }), h('td', { class: 'n mono', text: fmt(qq.emerg) })));
         });
-        var qt = h('table', null, h('thead', null, h('tr', null, [L('Quarter', 'Trimestre'), L('Comes in', 'Entra'), L('Goes out (with the plan)', 'Sale (con el plan)'), L('One-time expenses and surprises', 'Gastos únicos e imprevistos'), L('Left over or short', 'Sobra o falta'), L('Money saved up by the end', 'Plata acumulada al final'), L('Of that, set aside for emergencies', 'De eso, aparte para emergencias')].map(function (t, i) { return h('th', { class: i ? 'n' : '', text: t }); }))), q);
+        var qt = h('table', null, h('thead', null, h('tr', null, [L('Quarter', 'Trimestre'), L('Comes in', 'Entra'), L('Goes out (with the plan)', 'Sale (con el plan)'), L('One-time expenses, surprises and family savings', 'Gastos únicos, imprevistos y ahorro familiar'), L('Left over or short', 'Sobra o falta'), L('Money saved up by the end', 'Plata acumulada al final'), L('Of that, set aside for emergencies', 'De eso, aparte para emergencias')].map(function (t, i) { return h('th', { class: i ? 'n' : '', text: t }); }))), q);
         var legend = h('div', { class: 'legend' }, h('span', null, h('i', { class: 'sw plan' }), L('If we follow the savings plan', 'Si seguimos el plan de ahorro')), h('span', null, h('i', { class: 'sw now' }), L('If we keep spending the same', 'Si seguimos gastando igual')), h('span', null, h('i', { class: 'sw dia' }), L('One-time expense', 'Gasto único')));
         nodes.push(h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', { text: '📈 ' + L('The next twelve months, by quarter', 'Los próximos doce meses, por trimestre') }), h('p', { class: 'lead', style: 'margin:0 0 8px', text: (function () { var q1 = pj.quarters[0]; return L('From January to March, with the savings plan, ', 'De enero a marzo, con el plan de ahorro, ') + (q1.net >= 0 ? L('we have ' + fmt(q1.net) + ' left over.', 'nos sobran ' + fmt(q1.net) + '.') : L('we are ' + fmt(-q1.net) + ' short.', 'nos faltan ' + fmt(-q1.net) + '.')); })() }), legend, projChart(pj), h('div', { class: 'scroll', style: 'margin-top:10px' }, qt),
           h('p', { class: 'muted small', style: 'margin:10px 0 0', text: L('Uses the scenario “', 'Usa el escenario «') + nm(sc && sc.name) + L('”, today\'s costs and each one-time expense in its own month (the brakes in January), plus a cushion of ' + Math.round((cfg.contPct || 0) * 100) + '% of the costs for surprises. Cash starts from ', '», los costos de hoy y cada gasto único en su mes (los frenos en enero), más un colchón del ' + Math.round((cfg.contPct || 0) * 100) + '% de los costos para imprevistos. El efectivo parte de ') + fmt(pj.start) + L(' at the end of this month.', ' al final de este mes.') + ((cfg.cashBase || 0) ? '' : L(' Your cash on Setup is 0, so type the real figure for a truer projection.', ' Tu efectivo en Ajustes está en 0: escribe la cifra real para una proyección más cierta.')) })));
@@ -1158,7 +1192,7 @@
     var ent = Array.from(state.log.values()).filter(function (x) { return x.at >= w.s && x.at < w.e; });
     var spent = 0, inc = 0, bills = 0, byItem = {}, byTier = {};
     ent.forEach(function (x) {
-      if (x.kind === 'income') inc += x.cop; else if (x.kind === 'bill') bills += x.cop;
+      if (x.kind === 'income') inc += x.cop; else if (x.kind === 'bill' || x.decId) bills += x.cop;
       else { spent += x.cop; var it = x.itemId && state.items.get(x.itemId), t = it ? it.tier : 'flex', k = it ? nm(it.name) : (x.note || L('Other', 'Otro')); byTier[t] = (byTier[t] || 0) + x.cop; byItem[k] = (byItem[k] || 0) + x.cop; }
     });
     var pool = 0; state.items.forEach(function (it) { var r = c.rows[it.id]; if (r && (it.tier === 'flex' || it.tier === 'disc' || r.ranged)) pool += r.after; });
@@ -1683,12 +1717,15 @@
     ['usd', 'eur'].forEach(function (k) { if (!c[k]) c[k] = 1; });
     if (c.emergPct == null) c.emergPct = 0.5; if (c.contPct == null) c.contPct = 0.03; if (c.buffer == null) c.buffer = 0.03; if (c.useBuffer == null) c.useBuffer = true; if (!c.mult) c.mult = 2; if (!c.level) c.level = 'mid';
   }
+  var pocketWrote = false;
   function refresh() {
     if (!state.profile) return;
     if (!state.need.every(function (k) { return state.ready[k]; })) return;
     if (!state.cfg) { if (!onboardShown) { onboardShown = true; built = false; buildNav(); $('#view').replaceChildren(buildOnboard(state.profile.role === 'owner')); } syncUI(); return; }
     if (onboardShown) { onboardShown = false; built = false; }
     normalize();
+    // the family savings pocket starts counting in the first month the app sees a monthly amount (fixed once, so it does not move every month)
+    if (!state.cfg.pocketStart && state.cfg.reserve > 0 && !pocketWrote && state.profile.role === 'owner') { pocketWrote = true; state.cfg.pocketStart = thisMonth(); save('config/main', { pocketStart: thisMonth() }); }
     if (state.rates) { state.cfg.usd = state.rates.usd; state.cfg.eur = state.rates.eur; }
     var items = Array.from(state.items.values()).sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
     var decs = Array.from(state.decs.values()).sort(function (a, b) { return (a.boughtAt || 0) - (b.boughtAt || 0) || a.id.localeCompare(b.id); });
