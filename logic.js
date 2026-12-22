@@ -59,7 +59,7 @@
       var native = itemAmount(it, cfg), cop = native * costFactor(it.cur, r);
       var cut = (it.cut != null && it.cut !== '') ? it.cut : (cfg.tierCut[it.tier] || 0);
       var sv = cop * cut;
-      rows[it.id] = { native: native, cop: cop, cut: cut, saving: sv, after: cop - sv, ranged: it.lo != null && it.hi != null };
+      rows[it.id] = { native: native, cop: cop, cut: cut, saving: sv, after: cop - sv, ranged: it.lo != null && it.hi != null, base: (it.remKey === remKey && it.rem != null) ? (+it.rem || 0) * costFactor(it.cur, r) : cop };
       total += cop; saving += sv;
       if (it.remKey === remKey && it.rem != null) { remActive = true; remTotal += (+it.rem || 0) * costFactor(it.cur, r); } else remTotal += cop;
       var gk = GROUPS.indexOf(it.group) >= 0 ? it.group : 'house', g = groups[gk];
@@ -100,7 +100,20 @@
     var billsPaid = (cfg.billsPaid || 0) + billsLogged;
     var restLogged = 0;
     log.forEach(function (e) { if (e.kind === 'bill' && e.at >= ms && e.at >= (cfg.restAt || 0)) restLogged += e.cop; });
-    var billsDue = remActive ? Math.max(0, remTotal - restLogged) : Math.max(0, total - billsPaid);
+    // each logged bill is subtracted from its own budget line; bills logged without a line are subtracted from the total
+    var since = remActive ? Math.max(ms, cfg.restAt || 0) : ms, paidBy = {}, unmatched = 0, leftSum = 0, paidLines = 0, openLines = 0;
+    log.forEach(function (e) {
+      if (e.kind !== 'bill' || e.at < since) return;
+      if (e.itemId && rows[e.itemId]) paidBy[e.itemId] = (paidBy[e.itemId] || 0) + e.cop; else unmatched += e.cop;
+    });
+    items.forEach(function (it) {
+      var rw = rows[it.id];
+      rw.paid = paidBy[it.id] || 0; rw.left = Math.max(0, rw.base - rw.paid);
+      rw.state = rw.base <= 0 ? 'none' : (rw.left <= 0.5 ? 'paid' : (rw.paid > 0 ? 'part' : 'open'));
+      leftSum += rw.left;
+      if (rw.state === 'paid') paidLines++; else if (rw.base > 0) openLines++;
+    });
+    var billsDue = Math.max(0, leftSum - unmatched - (remActive ? 0 : (cfg.billsPaid || 0)));
     var projected = cash + (cfg.confirmed || 0) - billsDue - (cfg.reserve || 0);
     var bought = 0;
     var decs = decisions.map(function (d) {
@@ -126,7 +139,7 @@
     return {
       r: r, rows: rows, total: total, saving: saving, after: total - saving, groups: groups, tiers: tiers,
       lowTotal: lowTotal, highTotal: highTotal, fixedCop: fixedCop, scenarios: scenarios, sel: sel,
-      remActive: remActive, remTotal: remTotal, cash: cash, billsPaid: billsPaid, billsDue: billsDue, projected: projected, bought: bought,
+      remActive: remActive, remTotal: remTotal, unmatched: unmatched, paidLines: paidLines, openLines: openLines, cash: cash, billsPaid: billsPaid, billsDue: billsDue, projected: projected, bought: bought,
       available: available, committed: committed, seasonNow: seasonNow, pending: pending, committedList: committedList, real: real, maxPurchase: maxPurchase, mult: mult, decs: decs,
       fx: { netEur: eurInc - eurCosts, netUsd: usdInc + sel.commUsd - usdCosts, eurCosts: eurCosts, usdCosts: usdCosts }
     };

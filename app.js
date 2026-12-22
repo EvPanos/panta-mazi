@@ -476,7 +476,13 @@
       if (v === null || isNaN(v) || v <= 0) { toast(L('Type an amount first.', 'Escribe primero un monto.')); return; }
       var c = state.calc, f = kind.value === 'income' ? BL.incFactor(cur.value, c.r) : BL.costFactor(cur.value, c.r);
       var ds = date.value || today(), at = ds === today() ? Date.now() : new Date(ds + 'T12:00:00').getTime();
-      save('log/' + newId('e'), { at: at, kind: kind.value, amount: v, cur: cur.value, cop: v * f, note: note.value.trim(), itemId: item.value || '' }, 'set');
+      var iid = item.value || '';
+      if (kind.value === 'bill' && !iid && note.value.trim()) { var mt = parseQuick(note.value); if (mt.item) iid = mt.item; }
+      save('log/' + newId('e'), { at: at, kind: kind.value, amount: v, cur: cur.value, cop: v * f, note: note.value.trim(), itemId: iid }, 'set');
+      if (kind.value === 'bill' && iid && state.items.get(iid)) {
+        var rw0 = c.rows[iid], left0 = rw0 ? Math.max(0, rw0.left - v * f) : 0, nm0 = nm(state.items.get(iid).name);
+        toast(left0 <= 0.5 ? L('✓ Paid: ', '✓ Pagada: ') + nm0 : nm0 + L(': still to pay ', ': falta por pagar ') + fmt(left0));
+      }
       q.value = amt.value = note.value = ''; item.value = ''; pull();
     });
     el = h('section', null,
@@ -788,19 +794,23 @@
     var c = state.calc, key = thisMonth(), items = Array.from(state.items.values()).sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).filter(function (it) { return c.rows[it.id] && (c.rows[it.id].native > 0 || (it.remKey === key && it.rem > 0)); });
     var active = items.some(function (it) { return it.remKey === key && it.rem != null; }), usePre = !active && items.some(function (it) { return REST_PRESET[it.id] != null; });
     var inputs = {}, totEl = h('b', { class: 'mono' }), box = h('div', { class: 'plan-scroll', style: 'max-height:52vh' });
-    function val(it) { if (it.remKey === key && it.rem != null) return it.rem; if (usePre && REST_PRESET[it.id] != null) return REST_PRESET[it.id]; return c.rows[it.id].native; }
+    function val(it) { if (usePre && REST_PRESET[it.id] != null) return REST_PRESET[it.id]; var rw = c.rows[it.id], fx = BL.costFactor(it.cur, c.r) || 1; return Math.round(rw.left / fx * 100) / 100; }
+    function num(x) { var v = parseFloat(String(x).replace(/\./g, '').replace(',', '.')); return isNaN(v) || v < 0 ? 0 : v; }
     function total() { var t = 0; items.forEach(function (it) { var v = parseFloat(String(inputs[it.id].value).replace(/\./g, '').replace(',', '.')); t += (isNaN(v) ? 0 : v) * BL.costFactor(it.cur, c.r); }); totEl.textContent = fmt(t) + ' COP'; }
     var rowsEl = items.map(function (it) {
       var i = h('input', { type: 'text', inputmode: 'decimal', class: 'num', value: plain(val(it)), 'aria-label': nm(it.name) }); inputs[it.id] = i; i.addEventListener('input', total);
-      return h('div', { class: 'crow' }, h('span', null, nm(it.name), h('small', { class: 'muted', text: '  ' + L('normal ', 'normal ') + fmt(c.rows[it.id].native) + ' ' + it.cur })), h('span', { style: 'display:flex;gap:6px;align-items:center' }, i, h('small', { text: it.cur })));
+      var rw = c.rows[it.id];
+      return h('div', { class: 'crow' }, h('span', null, nm(it.name), h('small', { class: 'muted', text: '  ' + L('normal ', 'normal ') + fmt(c.rows[it.id].native) + ' ' + it.cur }), rw.paid > 0 ? h('small', { class: 'chip ' + (rw.state === 'paid' ? 'good' : 'warn'), style: 'margin-left:6px', text: rw.state === 'paid' ? L('✓ Paid', '✓ Pagada') : L('Paid ', 'Pagado ') + fmt(rw.paid) }) : null), h('span', { style: 'display:flex;gap:6px;align-items:center' }, i, h('small', { text: it.cur })));
     });
     box.append.apply(box, rowsEl); total();
+    var init = {}; items.forEach(function (it) { init[it.id] = num(inputs[it.id].value); });
     var saveB = h('button', { class: 'btn', type: 'button', text: L('Save', 'Guardar') }), fullB = h('button', { class: 'btn sec', type: 'button', text: L('Use the full month', 'Usar el mes completo') }), closeB = h('button', { class: 'ghost', type: 'button', text: L('Close', 'Cerrar') });
     var card = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'rest-title' },
       h('h2', { id: 'rest-title', text: L('What is left to pay this month', 'Lo que falta pagar este mes') }),
       h('p', { class: 'muted small', style: 'margin:0', text: L('Type what you still have to pay from today to the end of the month. Put 0 for what is already paid or will not be paid. From next month the normal monthly costs count again.', 'Escribe lo que todavía falta pagar de hoy a fin de mes. Pon 0 en lo que ya está pagado o no se va a pagar. Desde el mes que viene vuelven a contar los costos normales.') }),
+      h('p', { class: 'small', style: 'margin:0', text: L('✓ Bills you log in the Log tab are subtracted from their own line automatically, so each line shows only what is still left.', '✓ Las cuentas que registras en la pestaña Registro se descuentan solas de su línea, así cada línea muestra solo lo que falta.') }),
       usePre ? h('p', { class: 'small', style: 'margin:0', text: L('I filled in what you told me. Lines you did not mention keep their normal amount (pet grooming, Wix). Check them and press Save.', 'Llené lo que me dijiste. Las líneas que no mencionaste quedan con su monto normal (peluquería de Feta, Wix). Revísalas y pulsa Guardar.') }) : null,
-      box, h('div', { class: 'crow tot' }, h('span', { text: L('Total left to pay', 'Total que falta pagar') }), totEl), h('div', { class: 'acts' }, closeB, fullB, saveB));
+      box, c.unmatched > 0 ? h('p', { class: 'muted small', style: 'margin:0', text: L('Bills logged without a budget line (' + fmt(c.unmatched) + ') are also subtracted from the total until you save here.', 'Las cuentas registradas sin línea del presupuesto (' + fmt(c.unmatched) + ') también se restan del total hasta que guardes aquí.') }) : null, h('div', { class: 'crow tot' }, h('span', { text: L('Total left to pay', 'Total que falta pagar') }), totEl), h('div', { class: 'acts' }, closeB, fullB, saveB));
     var bg = h('div', { class: 'modal-bg' }, card), prev = document.activeElement;
     function close() { bg.remove(); document.removeEventListener('keydown', onKey, true); if (prev && prev.focus) prev.focus(); }
     function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } }
@@ -808,8 +818,9 @@
     closeB.addEventListener('click', close); bg.addEventListener('click', function (e) { if (e.target === bg) close(); });
     var base = 'users/' + state.user.uid + '/';
     saveB.addEventListener('click', function () {
+      if (active && !items.some(function (it) { return Math.abs(num(inputs[it.id].value) - init[it.id]) > 0.005; })) { toast(L('Nothing changed.', 'No hay cambios.')); close(); return; }
       var b = state.db.batch();
-      items.forEach(function (it) { var v = parseFloat(String(inputs[it.id].value).replace(/\./g, '').replace(',', '.')); b.update(state.db.doc(base + 'items/' + it.id), { rem: isNaN(v) || v < 0 ? 0 : v, remKey: key }); });
+      items.forEach(function (it) { b.update(state.db.doc(base + 'items/' + it.id), { rem: num(inputs[it.id].value), remKey: key }); });
       b.update(state.db.doc(base + 'config/main'), { restAt: Date.now() });
       saveB.disabled = true; b.commit().then(function () { toast(L('Saved. The month now counts from today.', 'Guardado. El mes ahora cuenta desde hoy.')); close(); }, function (e) { saveB.disabled = false; toast(e.message); });
     });
@@ -933,6 +944,7 @@
               [[L('Money we have today', 'Plata que tenemos hoy'), c.cash, 1], [L('Money still to arrive this month', 'Plata que todavía llega este mes'), cfg.confirmed || 0, 1], [c.remActive ? L('Bills still to pay from today to month-end', 'Cuentas que faltan pagar de hoy a fin de mes') : L('Monthly bills still to pay', 'Cuentas del mes por pagar'), c.billsDue, -1], [L('Seasonal and surprise costs this month', 'Gastos de temporada e imprevistos de este mes'), c.seasonNow, -1], [L('Purchases you approved this month', 'Compras que aprobaste este mes'), c.committed - c.seasonNow + c.bought, -1], [L('Reserve we do not touch', 'Reserva que no se toca'), cfg.reserve || 0, -1]].filter(function (r) { return r[1]; }).map(function (r) { return h('div', { class: 'crow' }, h('span', { text: (r[2] > 0 ? '+ ' : '− ') + r[0] }), h('span', { class: 'mono', text: fmt(r[1]) })); }),
               h('div', { class: 'crow tot' }, h('span', { text: L('= Available', '= Disponible') }), h('span', { class: 'mono' + (c.real < 0 ? ' neg' : ''), text: (c.real < 0 ? '−' : '') + fmt(Math.abs(c.real)) }))),
             (function () { var rb = h('button', { class: 'btn sec small', type: 'button', text: c.remActive ? L('See or change what is left to pay this month', 'Ver o cambiar lo que falta pagar este mes') : L('Count only what is left to pay this month', 'Contar solo lo que falta pagar este mes') }); rb.addEventListener('click', openRest); return h('p', { style: 'margin:10px 0 0' }, rb, h('span', { class: 'muted small', style: 'margin-left:8px', text: c.remActive ? L('From next month the normal monthly costs count again.', 'Desde el mes que viene vuelven a contar los costos normales del mes.') : L('Today is mid-month, so most bills may be paid already.', 'Hoy ya vamos a mitad de mes: muchas cuentas pueden estar pagadas.') })); })(),
+            c.paidLines > 0 ? h('p', { class: 'muted small', style: 'margin:6px 0 0', text: L('✓ ' + c.paidLines + (c.paidLines === 1 ? ' bill paid this month' : ' bills paid this month') + ' · ' + c.openLines + ' still to pay', '✓ ' + c.paidLines + (c.paidLines === 1 ? ' cuenta pagada este mes' : ' cuentas pagadas este mes') + ' · ' + c.openLines + ' por pagar') }) : null,
             c.pending > 0 ? h('p', { class: 'muted small', style: 'margin:8px 0 0', text: L('Not counted: ' + fmt(c.pending) + ' in purchases still waiting for your decision on the Decide tab.', 'No cuenta: ' + fmt(c.pending) + ' en compras que todavía esperan tu decisión en la pestaña Decidir.') }) : null,
             h('div', { class: 'close-gap' }, h('b', { text: L('Proposed budget, with the changes', 'Presupuesto propuesto, con los cambios') }),
               [[L('We would spend a month', 'Gastaríamos al mes'), c.after, ''], [L('Comes in a month', 'Entra al mes'), c.sel.income, ''], [L('Would be left over a month', 'Nos sobraría al mes'), c.sel.balAfter, c.sel.balAfter >= 0 ? 'pos' : 'neg']].map(function (r) { return h('div', { class: 'crow' }, h('span', { text: r[0] }), h('span', { class: 'mono ' + r[2], text: (r[2] === 'pos' ? '+' : '') + fmt(r[1]) })); }),
