@@ -265,7 +265,7 @@ td.neg{color:var(--bad)}td.pos{color:var(--good)}
 tr.chg td{background:var(--accent-soft)}
 
 table.wide{min-width:1500px}.c-msg{min-width:280px;padding:6px 10px!important}
-.scene{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 16%);mask-image:linear-gradient(to right,transparent 0,#000 16%)}
+.scene{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 7%);mask-image:linear-gradient(to right,transparent 0,#000 7%)}
 .who .wn{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:1380px){.brand-sub{display:none}.sync{display:none}.top{gap:10px}nav a{padding:7px 9px}}
 @media (max-width:1100px){.who .wn{display:none}}
