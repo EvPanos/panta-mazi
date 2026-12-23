@@ -355,6 +355,109 @@
     12: [['Christmas dinner groceries', 'Mercado de la cena de Navidad'], ['New Year\'s Eve dinner', 'Cena de Año Nuevo'], ['Christmas gifts', 'Regalos de Navidad'], ['New clothes for the holidays', 'Estrenos de fin de año'], ['Family get-together', 'Reunión familiar'], ['Year-end trip or outing', 'Viaje o paseo de fin de año']]
   };
   var SURPRISE_IDEAS = [['Car repair', 'Arreglo del carro'], ['Vet emergency for Feta', 'Urgencia del veterinario de Feta'], ['Home repair', 'Reparación en la casa'], ['Medicines or doctor', 'Medicinas o médico'], ['Appliance broke', 'Se dañó un electrodoméstico'], ['Phone or laptop repair', 'Arreglo del celular o computador']];
+  /* ---------- Plan next month: asks for the extras beyond the fixed costs ---------- */
+  function nextKeyOf() { var n = new Date(); n = new Date(n.getFullYear(), n.getMonth() + 1, 1); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); }
+  var planOpen = false;
+  function openNextPlan() {
+    if (planOpen || !state.calc || !state.cfg) return; planOpen = true;
+    var c = state.calc, cfg = state.cfg, nk = nextKeyOf(), mname = monthLong(nk).split(' ')[0];
+    var pj = BL.project(c, Date.now(), !!(cfg.cashBase) || state.log.size > 0, cfg.emergPct == null ? 0.5 : cfg.emergPct, cfg.contPct), m = pj.months[1];
+    var existing = []; c.decs.forEach(function (x) { if (x.d.status === 'bought' || x.d.outcome === 'drop' || x.d.type === 'monthly') return; var mm = x.d.month || ''; if (mm === nk) existing.push(x); });
+    var added = [], addedSum = 0;
+    var listBox = h('div', { class: 'calc' }), resBox = h('div', { class: 'result' });
+    var nameIn = h('input', { type: 'text', placeholder: L('e.g. Isa birthday gift', 'p. ej. regalo de cumpleaños de Isa') }), amtIn = h('input', { type: 'text', inputmode: 'decimal', class: 'num', placeholder: L('Amount, e.g. 300k', 'Monto, p. ej. 300k') });
+    var addB = h('button', { class: 'btn sec', type: 'button', text: '+ ' + L('Add', 'Agregar') }), doneB = h('button', { class: 'btn', type: 'button', text: L('Done, nothing else', 'Listo, no tengo más') }), laterB = h('button', { class: 'ghost', type: 'button', text: L('Remind me later', 'Recordármelo después') });
+    function draw() {
+      var net = m.netPlan - addedSum, ok = net >= 0;
+      listBox.replaceChildren();
+      existing.forEach(function (x) { listBox.append(h('div', { class: 'crow' }, h('span', { text: nm(x.d.name) }), h('span', { class: 'mono', text: '−' + fmt(x.cop) }))); });
+      added.forEach(function (a) { listBox.append(h('div', { class: 'crow' }, h('span', { text: a.name + ' ✓' }), h('span', { class: 'mono', text: '−' + fmt(a.v) }))); });
+      if (!existing.length && !added.length) listBox.append(h('p', { class: 'muted small', style: 'margin:0', text: L('Nothing extra is listed for ' + mname + ' yet.', 'Todavía no hay gastos extra anotados para ' + mname + '.') }));
+      resBox.className = 'result ' + (ok ? 'good' : 'bad');
+      resBox.replaceChildren(h('span', { class: 'chip ' + (ok ? 'good' : 'bad'), text: ok ? L('It adds up', 'Cuadra') : L('Short', 'Falta') }),
+        h('div', { class: 'msg', text: L(cap(mname) + ' would end ' + (ok ? 'with ' + fmt(net) + ' left over' : fmt(-net) + ' short') + ', counting the fixed costs, the family savings and these extras.', cap(mname) + ' cerraría ' + (ok ? 'con ' + fmt(net) + ' de sobra' : 'con ' + fmt(-net) + ' de falta') + ', contando los costos fijos, el ahorro familiar y estos extras.') + (ok ? '' : ' ' + L('Use "Propose how to make it add up" on the Dashboard.', 'Usa «Proponer cómo hacer que cuadre» en el Panel.')) }));
+    }
+    function addExtra() {
+      var nmv = nameIn.value.trim(), cv = convertInput(amtIn.value, 'COP');
+      if (!nmv) { toast(L('Type what it is.', 'Escribe qué es.')); return; }
+      if (cv.v === null || isNaN(cv.v) || cv.v <= 0) { toast(L('Type an amount, e.g. 300000 or 300k.', 'Escribe un monto, p. ej. 300000 o 300k.')); return; }
+      save('decisions/' + newId('d'), { name: { en: nmv, es: nmv }, cost: cv.v, cur: 'COP', type: 'one', status: 'plan', month: nk, outcome: 'go', kind: 'extra', boughtAt: 0 }, 'set');
+      added.push({ name: nmv, v: cv.v }); addedSum += cv.v; nameIn.value = ''; amtIn.value = ''; draw(); nameIn.focus();
+    }
+    var card = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true' },
+      h('h2', { text: '🗓️ ' + L('Let us prepare ' + mname, 'Preparemos ' + mname) }),
+      h('p', { class: 'muted small', style: 'margin:0', text: L('Besides the fixed costs, what extra expenses do you have in ' + mname + '? Birthdays, insurance, school, a trip, a repair…', 'Aparte de los costos fijos, ¿qué gastos extra tienes en ' + mname + '? Cumpleaños, seguros, colegio, un viaje, una reparación…') }),
+      resBox, listBox, h('div', { class: 'row', style: 'margin-top:10px' }, h('label', { class: 'f' }, L('What', 'Qué'), nameIn), h('label', { class: 'f' }, L('Amount (COP)', 'Monto (COP)'), amtIn)), h('div', { style: 'margin-top:8px' }, addB),
+      h('div', { class: 'acts' }, laterB, doneB));
+    var bg = h('div', { class: 'modal-bg' }, card);
+    function close() { planOpen = false; bg.remove(); document.removeEventListener('keydown', onK, true); }
+    function onK(e) { if (e.key === 'Escape') { e.stopPropagation(); laterB.click(); } if (e.key === 'Enter' && (document.activeElement === nameIn || document.activeElement === amtIn)) { e.preventDefault(); addExtra(); } }
+    addB.addEventListener('click', addExtra);
+    doneB.addEventListener('click', function () { if (nameIn.value.trim() && amtIn.value.trim()) addExtra(); state.cfg.planAsked = nk; save('config/main', { planAsked: nk }); toast(L(cap(mname) + ' reviewed.', cap(mname) + ' revisado.')); close(); });
+    laterB.addEventListener('click', function () { try { sessionStorage.setItem('pm_plan_later', nk); } catch (e) { } close(); });
+    document.addEventListener('keydown', onK, true); document.body.append(bg); draw(); nameIn.focus();
+  }
+  function maybeAskNext() {
+    if (planOpen || !state.calc || !state.cfg || !state.items.size || !isAdult()) return;
+    var nk = nextKeyOf(); if (state.cfg.planAsked === nk) return;
+    if (new Date().getDate() < 15) return;
+    try { if (sessionStorage.getItem('pm_plan_later') === nk) return; } catch (e) { }
+    if (document.querySelector('.modal-bg')) return;
+    openNextPlan();
+  }
+
+  /* ---------- Months: what is in each month ---------- */
+  function buildMonths() {
+    var el = h('section'), sel = 0;
+    function sync() {
+      var c = state.calc, cfg = state.cfg; if (!c || !cfg) { el.replaceChildren(); return; }
+      var hasC = !!(cfg.cashBase) || state.log.size > 0, pctE = cfg.emergPct == null ? 0.5 : cfg.emergPct;
+      var pj = BL.project(c, Date.now(), hasC, pctE, cfg.contPct), m = pj.months[Math.min(sel, pj.months.length - 1)], cur = m.current;
+      var key = m.key, curKey = pj.months[0].key;
+      var chips = h('div', { class: 'row', style: 'flex-wrap:wrap;gap:6px;margin:8px 0 14px' }, pj.months.map(function (x, i) {
+        var b = h('button', { class: i === sel ? 'btn small' : 'btn sec small', type: 'button', text: cap(new Date(x.label).toLocaleDateString(lang() === 'es' ? 'es-CO' : 'en-US', { month: 'short', year: '2-digit' })) + (i === 0 ? ' · ' + L('now', 'hoy') : '') });
+        b.addEventListener('click', function () { sel = i; sync(); }); return b;
+      }));
+      // lines
+      var calc = [], add = function (label, v, sign, bold) { calc.push(h('div', { class: 'crow' + (bold ? ' tot' : '') }, h('span', { text: label }), h('span', { class: 'mono' + (bold && v < 0 ? ' neg' : ''), text: (sign < 0 ? '−' : sign > 0 && !bold ? '+' : (v < 0 ? '−' : '')) + fmt(Math.abs(v)) }))); };
+      var head = function (t) { calc.push(h('div', { class: 'crow', style: 'margin-top:10px' }, h('b', { class: 'muted small', text: t }))); };
+      head(L('INCOME', 'INGRESO'));
+      add(cur ? L('Money still to arrive this month', 'Plata que todavía llega este mes') : L('Income of the month', 'Ingreso del mes'), cur ? (cfg.confirmed || 0) : m.income, 1);
+      head(L('MONTHLY COSTS (every month, with the plan\'s cuts)', 'COSTOS DEL MES (todos los meses, con los recortes del plan)'));
+      var itemsAll = Array.from(state.items.values()), tot = 0;
+      GROUPS.forEach(function (g) {
+        var its = itemsAll.filter(function (it) { return (GROUPS.indexOf(it.group) >= 0 ? it.group : 'house') === g && c.rows[it.id] && c.rows[it.id].cop > 0; }).sort(function (a, b) { return c.rows[b.id].after - c.rows[a.id].after; });
+        if (!its.length) return;
+        var gs = its.reduce(function (a, it) { return a + c.rows[it.id].after; }, 0); tot += gs;
+        var det = h('details', { class: 'mon-grp' }, h('summary', { style: 'display:flex;justify-content:space-between;gap:10px;cursor:pointer;padding:4px 0' }, h('span', { text: GEMO[g] + ' ' + groupInfo(g)[0] }), h('span', { class: 'mono', text: '−' + fmt(gs) })),
+          its.map(function (it) { var rw = c.rows[it.id], st = cur ? (rw.state === 'paid' ? ' ✓' : rw.state === 'part' ? ' ◐' : '') : ''; return h('div', { class: 'crow small', style: 'padding-left:18px' }, h('span', { class: 'muted', text: nm(it.name) + st + (it.dueDay ? ' · ' + L('day ', 'día ') + it.dueDay : '') }), h('span', { class: 'mono muted', text: fmt(rw.after) })); }));
+        calc.push(det);
+      });
+      add(L('Total monthly costs', 'Total costos del mes'), tot, -1);
+      // one-off and monthly commitments
+      var seas = [], purch = [], mon = [];
+      c.decs.forEach(function (x) {
+        if (x.d.status === 'bought' || x.d.outcome === 'drop') return;
+        var mm = x.d.month || curKey; if (mm < curKey) mm = curKey;
+        if (x.d.type === 'monthly') { if (mm <= key) mon.push(x); } else if (mm === key) (x.d.kind ? seas : purch).push(x);
+      });
+      var list = function (title, arr) { if (!arr.length) return; head(title); arr.forEach(function (x) { add(nm(x.d.name) + (x.paid > 0 ? L(' (paid ' + fmt(x.paid) + ')', ' (pagado ' + fmt(x.paid) + ')') : ''), x.cop, -1); }); };
+      list(L('ONE-TIME COSTS OF THIS MONTH (seasonal)', 'GASTOS ÚNICOS DE ESTE MES (temporada)'), seas);
+      list(L('PLANNED PURCHASES', 'COMPRAS PLANEADAS'), purch);
+      list(L('MONTHLY COMMITMENTS', 'COMPROMISOS MENSUALES'), mon);
+      head(L('SAVINGS AND CUSHION', 'AHORRO Y COLCHÓN'));
+      add(L('Family savings (to the pocket)', 'Ahorro familiar (al bolsillo)'), c.reserve || 0, -1);
+      if (!cur && m.cont > 0) add(L('Cushion for surprises', 'Colchón para imprevistos'), m.cont, -1);
+      var net = cur ? c.real : m.netPlan;
+      add(cur ? L('= Balance at month-end', '= Balance a fin de mes') : L('= Left over or short in ', '= Sobra o falta en ') + monthLong(key), net, 0, true);
+      if (!cur) add(L('Cash at the end of the month', 'Efectivo a fin de mes'), m.cashPlan, 0, true);
+      el.replaceChildren(h('div', { class: 'page-title' }, h('h1', { text: L('Months', 'Meses') }), h('p', { class: 'muted small', text: L('Pick a month to see exactly what is counted in it.', 'Elige un mes para ver exactamente qué se cuenta en él.') })),
+        chips, h('p', { style: 'margin:0 0 12px' }, h('button', { class: 'btn sec small', type: 'button', text: '🗓️ ' + L('Prepare next month', 'Preparar el próximo mes'), onclick: openNextPlan })), h('div', { class: 'card' }, h('h2', { text: cap(monthLong(key)) }), h('div', { class: 'calc' }, calc),
+          h('p', { class: 'muted small', style: 'margin:12px 0 0' }, L('Monthly costs repeat every month. A cost that happens only once (like an extra payment) goes in ', 'Los costos del mes se repiten todos los meses. Un gasto que ocurre una sola vez (como un pago extra) se agrega en '), h('a', { href: '#season', class: 'link', text: L('Seasonal →', 'Temporada →') }), L(' with its month, and then it shows only in that month.', ' con su mes, y entonces aparece solo en ese mes.'))));
+    }
+    return { el: el, sync: sync };
+  }
+
   function buildSeason() {
     var rows = new Map(), pendingFocus = null;
     var sumBox = h('div', { class: 'strip' }), ideas = h('div', { class: 'ideas' });
@@ -1034,6 +1137,7 @@
             h('p', { class: 'muted small', style: 'margin:8px 0 0', text: balToday < 0 ? L('The money in hand today does not cover what is due before the income arrives: ' + fmt(-balToday) + ' short.', 'La plata de hoy no alcanza para lo que vence antes de que llegue el ingreso: faltan ' + fmt(-balToday) + '.') : L('You can use ' + fmt(balToday) + ' today.' + (incDay ? ' Bills due on day ' + incDay + ' or later are paid with the income still to arrive.' : ''), 'Hoy puedes usar ' + fmt(balToday) + '.' + (incDay ? ' Las cuentas con pago del día ' + incDay + ' en adelante se pagan con el ingreso que todavía llega.' : '')) }),
             (incDay > 0 && noDay > 0) ? h('p', { class: 'muted small', style: 'margin:6px 0 0', text: L(noDay + ' bill line(s) have no pay day, so they count as due before the income. Set the day on the Budget tab.', noDay + ' línea(s) sin día de pago cuentan como que vencen antes del ingreso. Pon el día en la pestaña Presupuesto.') }) : null,
             (incDay <= 0) ? h('p', { class: 'muted small', style: 'margin:6px 0 0', text: L('Set the day the income arrives on Setup, and a pay day on each Budget line, so Today is exact.', 'Pon en Ajustes el día en que llega el ingreso, y el día de pago en cada línea del Presupuesto, para que Hoy sea exacto.') }) : null,
+            (function () { var nx = BL.project(c, Date.now(), !!(cfg.cashBase) || state.log.size > 0, cfg.emergPct == null ? 0.5 : cfg.emergPct, cfg.contPct).months[1], nn = monthLong(nx.key).split(' ')[0]; return h('p', { class: 'small', style: 'margin:8px 0 0' }, h('b', { text: cap(nn) + ': ' }), h('span', { class: nx.netPlan < 0 ? 'neg' : '', text: nx.netPlan < 0 ? L('short ' + fmt(-nx.netPlan), 'faltan ' + fmt(-nx.netPlan)) : L('left over ' + fmt(nx.netPlan), 'sobran ' + fmt(nx.netPlan)) }), h('span', { class: 'muted', text: L(' with its costs, extras and savings. ', ' con sus costos, extras y ahorro. ') }), h('a', { href: '#months', class: 'link', text: L('See the months →', 'Ver los meses →') })); })(),
             h('div', { class: 'calc' },
               [[L('TODAY', 'HOY'), 1, 3], [L('Money we have today (after what we already paid)', 'Dinero que tenemos hoy (ya descontado lo pagado)'), c.cash, 1], [L('Family savings this month (pocket so far: ' + fmt(c.pocket) + ')', 'Ahorro familiar de este mes (acumulado en el bolsillo: ' + fmt(c.pocket) + ')'), cfg.reserve || 0, -1], [L('Bills due before the income arrives', 'Cuentas que vencen antes de que llegue el ingreso'), dueEff, -1], [L('= Balance today', '= Balance de hoy'), balToday, 2], [L('FROM THE INCOME TO MONTH-END', 'DEL INGRESO A FIN DE MES'), 1, 3], [L('Money still to arrive this month', 'Plata que todavía llega este mes'), cfg.confirmed || 0, 1], [L('Bills still to pay this month', 'Cuentas que faltan por pagar este mes'), c.billsDue - dueEff, -1], [L('Seasonal and surprise costs this month', 'Gastos de temporada e imprevistos de este mes'), c.seasonNow, -1], [L('Purchases you approved this month', 'Compras que aprobaste este mes'), c.committed - c.seasonNow + c.bought, -1], [L('= Balance at month-end', '= Balance a fin de mes'), c.real, 2]].filter(function (r) { return r[1] || r[2] === 2; }).map(function (r) { return r[2] === 3 ? h('div', { class: 'crow', style: 'margin-top:8px' }, h('b', { class: 'muted small', text: r[0] })) : r[2] === 2 ? h('div', { class: 'crow tot' }, h('span', { text: r[0] }), h('span', { class: 'mono' + (r[1] < 0 ? ' neg' : ''), text: (r[1] < 0 ? '−' : '') + fmt(Math.abs(r[1])) })) : h('div', { class: 'crow' }, h('span', { text: r[0] }), h('span', { class: 'mono', text: (r[2] > 0 ? (r[0].indexOf('arrive') > -1 || r[0].indexOf('llega') > -1 ? '+' : '') : '−') + fmt(r[1]) })); })),
             (function () { var rb = h('button', { class: 'btn sec small', type: 'button', text: c.remActive ? L('See or change what is left to pay this month', 'Ver o cambiar lo que falta pagar este mes') : L('Count only what is left to pay this month', 'Contar solo lo que falta pagar este mes') }); rb.addEventListener('click', openRest); return h('p', { style: 'margin:10px 0 0' }, rb, h('span', { class: 'muted small', style: 'margin-left:8px', text: c.remActive ? L('From next month the normal monthly costs count again.', 'Desde el mes que viene vuelven a contar los costos normales del mes.') : L('Today is mid-month, so most bills may be paid already.', 'Hoy ya vamos a mitad de mes: muchas cuentas pueden estar pagadas.') })); })(),
@@ -1744,7 +1848,7 @@
 
   /* ---------- shell ---------- */
   function routesFor() {
-    var r = [['panel', 'Dashboard', 'Panel'], ['budget', 'Budget', 'Presupuesto'], ['decide', 'Decide', 'Decidir'], ['season', 'Seasonal', 'Temporada'], ['log', 'Log', 'Registro'], ['week', 'Weekly', 'Semana'], ['me', 'Goals', 'Metas'], ['setup', 'Setup', 'Ajustes']];
+    var r = [['panel', 'Dashboard', 'Panel'], ['budget', 'Budget', 'Presupuesto'], ['decide', 'Decide', 'Decidir'], ['season', 'Seasonal', 'Temporada'], ['months', 'Months', 'Meses'], ['log', 'Log', 'Registro'], ['week', 'Weekly', 'Semana'], ['me', 'Goals', 'Metas'], ['setup', 'Setup', 'Ajustes']];
     if (state.profile && state.profile.role === 'owner') r.push(['members', 'Members', 'Miembros']);
     return r;
   }
@@ -1763,7 +1867,7 @@
   }
   function buildAll() {
     buildNav();
-    views = { panel: buildPanel(), budget: buildBudget(), decide: buildDecide(), season: buildSeason(), log: buildLog(), week: buildWeek(), me: buildMe(), setup: buildSetup() };
+    views = { panel: buildPanel(), budget: buildBudget(), decide: buildDecide(), season: buildSeason(), months: buildMonths(), log: buildLog(), week: buildWeek(), me: buildMe(), setup: buildSetup() };
     if (state.profile.role === 'owner') views.members = buildMembers();
     var main = $('#view'); main.replaceChildren.apply(main, Object.keys(views).map(function (k) { return views[k].el; }));
     built = true; showRoute(); syncUI();
@@ -1820,6 +1924,7 @@
     if (!built) buildAll();
     Object.keys(views).forEach(function (k) { views[k].sync(); });
     syncUI();
+    maybeAskNext();
   }
   function buildNavLabels() { }
   function setLang() {
