@@ -1078,9 +1078,48 @@
           var mini = h('div', { class: 'fc-mini' }, [f.m, f.m2, f.m3].map(function (x, i) {
             return h('div', { class: 'fc-m' }, h('b', { text: cap(monthName(x.label)) }), h('span', { class: 'mono ' + (x.netPlan < 0 ? 'neg' : 'pos'), text: (x.netPlan > 0 ? '+' : '') + fmt(x.netPlan) }), h('small', { class: 'muted', text: L('cash at the end ', 'efectivo al final ') + fmt(x.cashPlan) }));
           }));
+          function openFix() {
+            var nk = '';
+            nk = (function () { var pp = m.key.split('-'), y = +pp[0], mo = +pp[1] + 1; if (mo > 12) { mo = 1; y++; } return y + '-' + String(mo).padStart(2, '0'); })();
+            var cutRows = f.cuts.map(function (x) { return { x: x, on: true, cb: h('input', { type: 'checkbox', checked: true }) }; });
+            var movable = m.otherNames.filter(function (x) { return x.cop > 0 && x.d.status !== 'bought'; }).sort(function (a, b) { var pa = (a.d.outcome || 'pending') === 'pending' ? 0 : 1, pb = (b.d.outcome || 'pending') === 'pending' ? 0 : 1; return pa - pb || b.cop - a.cop; });
+            var cutSum0 = f.cuts.reduce(function (a, x) { return a + x.extra; }, 0), gap = f.short - cutSum0, auto = {};
+            movable.forEach(function (x) { if (gap > 0 && !(x.paid > 0)) { auto[x.d.id] = true; gap -= x.cop; } });
+            var mvRows = movable.map(function (x) { return { x: x, cb: h('input', { type: 'checkbox', checked: !!auto[x.d.id] }) }; });
+            var res = h('div', { class: 'result' }), applyB = h('button', { class: 'btn', type: 'button', text: L('Apply this proposal', 'Aplicar esta propuesta') }), closeB = h('button', { class: 'ghost', type: 'button', text: L('Close', 'Cerrar') });
+            function calc() {
+              var cuts = 0, mv = 0; cutRows.forEach(function (r) { if (r.cb.checked) cuts += r.x.extra; }); mvRows.forEach(function (r) { if (r.cb.checked) mv += r.x.cop; });
+              var nn = net + cuts + mv, nx = f.m2.netPlan - mv, okk = nn >= 0;
+              res.className = 'result ' + (okk ? 'good' : 'bad');
+              res.replaceChildren(h('span', { class: 'chip ' + (okk ? 'good' : 'bad'), text: okk ? L(cap(mn) + ' closes', cap(mn) + ' cierra') : L('Still short', 'Aún falta') }),
+                h('div', { class: 'msg', text: (okk ? L(cap(mn) + ' would close with ' + fmt(nn) + ' left over.', cap(mn) + ' cerraría con ' + fmt(nn) + ' de sobra.') : L(cap(mn) + ' would still be ' + fmt(-nn) + ' short. Move another purchase, cut more or bring in more income.', cap(mn) + ' todavía tendría ' + fmt(-nn) + ' de falta. Mueve otra compra, recorta más o consigue más ingreso.')) + (mv > 0 ? ' ' + L(cap(mnx) + ' would go from ' + fmt(f.m2.netPlan) + ' to ' + fmt(nx) + '.', cap(mnx) + ' pasaría de ' + fmt(f.m2.netPlan) + ' a ' + fmt(nx) + '.') : '') }));
+              applyB.disabled = !(cuts > 0 || mv > 0);
+            }
+            var lab2 = function (r, text, amt) { r.cb.addEventListener('change', calc); return h('label', { style: 'display:flex;gap:10px;align-items:center;padding:6px 0;cursor:pointer' }, r.cb, h('span', { style: 'flex:1', text: text }), h('span', { class: 'mono', text: amt })); };
+            var body = h('div', null, res,
+              cutRows.length ? h('h3', { class: 'fc-h', text: L('1. Cut here (saves every month)', '1. Recortar aquí (ahorra cada mes)') }) : null,
+              cutRows.map(function (r) { return lab2(r, nm(r.x.it.name) + (r.x.cut ? ' (−' + Math.round(r.x.cut * 100) + '%)' : ''), '−' + fmt(r.x.extra)); }),
+              mvRows.length ? h('h3', { class: 'fc-h', text: L('2. Leave for ' + mnx, '2. Dejar para ' + mnx) }) : null,
+              mvRows.map(function (r) { return lab2(r, nm(r.x.d.name) + (r.x.paid > 0 ? L(' (partly paid)', ' (ya pagada en parte)') : ''), fmt(r.x.cop)); }));
+            var card = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true' }, h('h2', { text: '🌱 ' + L('How to make ' + mn + ' add up', 'Cómo hacer que ' + mn + ' cuadre') }),
+              h('p', { class: 'muted small', style: 'margin:0', text: L('Pick what you accept. The result updates as you tick. Home, family, health and insurance stay protected.', 'Elige lo que aceptas. El resultado cambia al marcar. Casa, familia, salud y seguros quedan protegidos.') }), body, h('div', { class: 'acts' }, closeB, applyB));
+            var bg = h('div', { class: 'modal-bg' }, card);
+            function close() { bg.remove(); document.removeEventListener('keydown', onK, true); }
+            function onK(e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } }
+            applyB.addEventListener('click', function () {
+              applyB.disabled = true; var b = state.db.batch(), base = 'users/' + state.user.uid + '/';
+              cutRows.forEach(function (r) { if (r.cb.checked) b.update(state.db.doc(base + 'items/' + r.x.it.id), { cut: r.x.cut }); });
+              mvRows.forEach(function (r) { if (r.cb.checked) b.update(state.db.doc(base + 'decisions/' + r.x.d.id), { month: nk }); });
+              b.commit().then(function () { toast(L('Applied. ' + cap(mn) + ' now adds up as shown.', 'Aplicado. ' + cap(mn) + ' ahora cuadra como se mostró.')); close(); }, function (e) { applyB.disabled = false; toast(e.message); });
+            });
+            closeB.addEventListener('click', close); bg.addEventListener('mousedown', function (e) { if (e.target === bg) close(); });
+            document.addEventListener('keydown', onK, true); document.body.append(bg); calc();
+          }
+          var fixBtn = f.short > 0 ? h('button', { class: 'btn small', type: 'button', style: 'margin-top:10px', text: '🌱 ' + L('Propose how to make ' + mn + ' add up', 'Proponer cómo hacer que ' + mn + ' cuadre') }) : null;
+          if (fixBtn) fixBtn.addEventListener('click', openFix);
           nodes.push(h('div', { class: 'card fc', style: 'margin-top:14px' },
             h('h2', { text: '🔮 ' + L('How ' + mn + ' looks', 'Cómo viene ' + mn) }),
-            h('p', { style: 'margin:0 0 10px' }, h('span', { class: 'chip ' + tone, text: headTxt })),
+            h('p', { style: 'margin:0 0 10px' }, h('span', { class: 'chip ' + tone, text: headTxt }), fixBtn ? h('span', null, ' ') : null, fixBtn),
             h('div', { class: 'calc' }, rows.map(function (r) { return h('div', { class: 'crow' }, h('span', { text: r[0] }), h('span', { class: 'mono', text: (r[2] < 0 ? '−' : '') + fmt(r[1]) })); }),
               h('div', { class: 'crow tot' }, h('span', { text: L('= Left over or short in ' + mn, '= Sobra o falta en ' + mn) }), h('span', { class: 'mono' + (net < 0 ? ' neg' : ''), text: (net < 0 ? '−' : '') + fmt(Math.abs(net)) })),
               h('div', { class: 'crow' }, h('span', { text: L('Cash at the end of ' + mn + ' if it goes like this', 'Efectivo a fin de ' + mn + ' si sale así') }), h('span', { class: 'mono' + (m.cashPlan < 0 ? ' neg' : ''), text: (m.cashPlan < 0 ? '−' : '') + fmt(Math.abs(m.cashPlan)) }))),
