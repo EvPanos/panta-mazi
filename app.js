@@ -361,41 +361,91 @@
   function openNextPlan() {
     if (planOpen || !state.calc || !state.cfg) return; planOpen = true;
     var c = state.calc, cfg = state.cfg, nk = nextKeyOf(), mname = monthLong(nk).split(' ')[0];
+    var after = (function () { var pp = nk.split('-'), y = +pp[0], mo = +pp[1] + 1; if (mo > 12) { mo = 1; y++; } return y + '-' + String(mo).padStart(2, '0'); })(), aname = monthLong(after).split(' ')[0];
     var pj = BL.project(c, Date.now(), !!(cfg.cashBase) || state.log.size > 0, cfg.emergPct == null ? 0.5 : cfg.emergPct, cfg.contPct), m = pj.months[1];
-    var existing = []; c.decs.forEach(function (x) { if (x.d.status === 'bought' || x.d.outcome === 'drop' || x.d.type === 'monthly') return; var mm = x.d.month || ''; if (mm === nk) existing.push(x); });
+    var itemsAll = Array.from(state.items.values()).filter(function (it) { return c.rows[it.id] && c.rows[it.id].cop > 0; }).sort(function (a, b) { return c.rows[b.id].cop - c.rows[a.id].cop; });
+    var cut0 = {}, lineCut = {}; itemsAll.forEach(function (it) { cut0[it.id] = c.rows[it.id].cut || 0; lineCut[it.id] = cut0[it.id]; });
+    var decRows = []; c.decs.forEach(function (x) { if (x.d.status === 'bought' || x.d.outcome === 'drop' || x.d.type === 'monthly') return; if ((x.d.month || '') === nk) decRows.push({ x: x, st: 'keep' }); });
     var added = [], addedSum = 0;
-    var listBox = h('div', { class: 'calc' }), resBox = h('div', { class: 'result' });
+    var resBox = h('div', { class: 'result' }), optBox = h('div', { style: 'display:grid;gap:8px;margin:10px 0' }), edBox = h('div', { style: 'max-height:300px;overflow:auto;margin-top:6px' });
     var nameIn = h('input', { type: 'text', placeholder: L('e.g. Isa birthday gift', 'p. ej. regalo de cumpleaños de Isa') }), amtIn = h('input', { type: 'text', inputmode: 'decimal', class: 'num', placeholder: L('Amount, e.g. 300k', 'Monto, p. ej. 300k') });
-    var addB = h('button', { class: 'btn sec', type: 'button', text: '+ ' + L('Add', 'Agregar') }), doneB = h('button', { class: 'btn', type: 'button', text: L('Done, nothing else', 'Listo, no tengo más') }), laterB = h('button', { class: 'ghost', type: 'button', text: L('Remind me later', 'Recordármelo después') });
+    var addB = h('button', { class: 'btn sec small', type: 'button', text: '+ ' + L('Add', 'Agregar') });
+    var applyB = h('button', { class: 'btn', type: 'button', text: L('Apply and finish', 'Aplicar y terminar') }), doneB = h('button', { class: 'ghost', type: 'button', text: L('Done, no changes', 'Listo, sin cambios') }), laterB = h('button', { class: 'ghost', type: 'button', text: L('Remind me later', 'Recordármelo después') });
+    function netOf(L1, D1) { var n = m.netPlan - addedSum; itemsAll.forEach(function (it) { n += c.rows[it.id].cop * (L1[it.id] - cut0[it.id]); }); decRows.forEach(function (r) { if (D1[r.x.d.id] !== 'keep') n += r.x.cop; }); return n; }
+    function curState() { var D = {}; decRows.forEach(function (r) { D[r.x.d.id] = r.st; }); return D; }
+    function mkPreset(kind) {
+      var L1 = {}, D1 = {}; itemsAll.forEach(function (it) { L1[it.id] = cut0[it.id]; }); decRows.forEach(function (r) { D1[r.x.d.id] = 'keep'; });
+      var need = m.one + m.mon + m.cont + (m.pocket || 0) + addedSum;
+      if (kind !== 2 && m.income > 0) { var pr = BL.proposePlan(c, Array.from(state.items.values()), need / m.income); pr.rows.forEach(function (x) { if (x.changed && L1[x.id] != null) L1[x.id] = x.cut1; }); }
+      var n = netOf(L1, D1);
+      if (kind !== 3) decRows.filter(function (r) { return !(r.x.paid > 0); }).sort(function (a, b) { var pa = (a.x.d.outcome || 'pending') === 'pending' ? 0 : 1, pb = (b.x.d.outcome || 'pending') === 'pending' ? 0 : 1; return pa - pb || b.x.cop - a.x.cop; }).forEach(function (r) { if (n < 0) { D1[r.x.d.id] = 'move'; n += r.x.cop; } });
+      return { L: L1, D: D1, net: n };
+    }
+    function fmtNet(n) { return n >= 0 ? L('left over ' + fmt(n), 'sobran ' + fmt(n)) : L('short ' + fmt(-n), 'faltan ' + fmt(-n)); }
+    function load(pz) { lineCut = Object.assign({}, pz.L); decRows.forEach(function (r) { r.st = pz.D[r.x.d.id] || 'keep'; }); buildEd(); draw(); }
+    function buildOpts() {
+      var defs = [[1, L('Option 1 · Recommended', 'Opción 1 · Recomendada'), L('A few cuts, and move what is not urgent to ' + aname + '.', 'Algunos recortes, y mover a ' + aname + ' lo que no es urgente.')], [2, L('Option 2', 'Opción 2'), L('No cuts: only move purchases to ' + aname + '.', 'Sin recortes: solo mover compras a ' + aname + '.')], [3, L('Option 3', 'Opción 3'), L('No moves: only cut spending.', 'Sin mover compras: solo recortar gastos.')]];
+      optBox.replaceChildren.apply(optBox, defs.map(function (d) {
+        var pz = mkPreset(d[0]), ok = pz.net >= 0, b = h('button', { class: 'btn sec', type: 'button', style: 'text-align:left;display:block;width:100%' }, h('b', { text: d[1] }), h('div', { class: 'small', text: d[2] }), h('div', { class: 'small ' + (ok ? 'pos' : 'neg'), text: cap(mname) + ': ' + fmtNet(pz.net) }));
+        b.addEventListener('click', function () { load(pz); }); return b;
+      }));
+    }
     function draw() {
-      var net = m.netPlan - addedSum, ok = net >= 0;
-      listBox.replaceChildren();
-      existing.forEach(function (x) { listBox.append(h('div', { class: 'crow' }, h('span', { text: nm(x.d.name) }), h('span', { class: 'mono', text: '−' + fmt(x.cop) }))); });
-      added.forEach(function (a) { listBox.append(h('div', { class: 'crow' }, h('span', { text: a.name + ' ✓' }), h('span', { class: 'mono', text: '−' + fmt(a.v) }))); });
-      if (!existing.length && !added.length) listBox.append(h('p', { class: 'muted small', style: 'margin:0', text: L('Nothing extra is listed for ' + mname + ' yet.', 'Todavía no hay gastos extra anotados para ' + mname + '.') }));
+      var net = netOf(lineCut, curState()), ok = net >= 0;
       resBox.className = 'result ' + (ok ? 'good' : 'bad');
       resBox.replaceChildren(h('span', { class: 'chip ' + (ok ? 'good' : 'bad'), text: ok ? L('It adds up', 'Cuadra') : L('Short', 'Falta') }),
-        h('div', { class: 'msg', text: L(cap(mname) + ' would end ' + (ok ? 'with ' + fmt(net) + ' left over' : fmt(-net) + ' short') + ', counting the fixed costs, the family savings and these extras.', cap(mname) + ' cerraría ' + (ok ? 'con ' + fmt(net) + ' de sobra' : 'con ' + fmt(-net) + ' de falta') + ', contando los costos fijos, el ahorro familiar y estos extras.') + (ok ? '' : ' ' + L('Use "Propose how to make it add up" on the Dashboard.', 'Usa «Proponer cómo hacer que cuadre» en el Panel.')) }));
+        h('div', { class: 'msg', text: L(cap(mname) + ' would end ' + (ok ? 'with ' + fmt(net) + ' left over' : fmt(-net) + ' short') + '.', cap(mname) + ' cerraría ' + (ok ? 'con ' + fmt(net) + ' de sobra' : 'con ' + fmt(-net) + ' de falta') + '.') + ' ' + (decRows.some(function (r) { return r.st === 'move'; }) ? L(cap(aname) + ' would take what you move.', cap(aname) + ' recibiría lo que muevas.') : '') }));
+      applyB.disabled = !(itemsAll.some(function (it) { return Math.abs(lineCut[it.id] - cut0[it.id]) > 0.0001; }) || decRows.some(function (r) { return r.st !== 'keep'; }));
+      buildOpts();
+    }
+    function buildEd() {
+      edBox.replaceChildren();
+      if (decRows.length) edBox.append(h('div', { class: 'muted small', style: 'margin:4px 0', text: L('One-time costs in ' + mname, 'Gastos únicos de ' + mname) }));
+      decRows.forEach(function (r) {
+        var sel = h('select', null, h('option', { value: 'keep', text: L('Keep', 'Mantener') }), h('option', { value: 'move', text: L('Move to ' + aname, 'Mover a ' + aname) }), h('option', { value: 'drop', text: L('Drop it', 'Quitarlo') })); sel.value = r.st;
+        sel.addEventListener('change', function () { r.st = sel.value; draw(); });
+        edBox.append(h('div', { style: 'display:flex;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid rgba(128,128,128,.2)' }, h('span', { style: 'flex:1;font-size:14px', text: nm(r.x.d.name) + (r.x.paid > 0 ? L(' (partly paid)', ' (pagada en parte)') : '') }), h('span', { class: 'mono small', text: fmt(r.x.cop) }), sel));
+      });
+      edBox.append(h('div', { class: 'muted small', style: 'margin:10px 0 4px', text: L('Monthly costs (a cut applies every month)', 'Costos mensuales (un recorte aplica todos los meses)') }));
+      itemsAll.forEach(function (it) {
+        var rw = c.rows[it.id], inp = h('input', { type: 'number', min: '0', max: '100', step: '5', class: 'num', style: 'width:64px' }), val = h('span', { class: 'mono small', style: 'min-width:90px;text-align:right' });
+        function upd() { val.textContent = fmt(rw.cop * (1 - lineCut[it.id])); }
+        inp.value = String(Math.round(lineCut[it.id] * 100)); upd();
+        inp.addEventListener('input', function () { var v = parseFloat(inp.value); if (isNaN(v) || v < 0) v = 0; if (v > 100) v = 100; lineCut[it.id] = v / 100; upd(); draw(); });
+        edBox.append(h('div', { style: 'display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid rgba(128,128,128,.15)' }, h('span', { style: 'flex:1;font-size:14px', text: nm(it.name) + (it.tier === 'ess' || it.tier === 'fam' ? ' 🔒' : '') }), inp, h('span', { class: 'muted small', text: '%' }), val));
+      });
     }
     function addExtra() {
       var nmv = nameIn.value.trim(), cv = convertInput(amtIn.value, 'COP');
       if (!nmv) { toast(L('Type what it is.', 'Escribe qué es.')); return; }
       if (cv.v === null || isNaN(cv.v) || cv.v <= 0) { toast(L('Type an amount, e.g. 300000 or 300k.', 'Escribe un monto, p. ej. 300000 o 300k.')); return; }
       save('decisions/' + newId('d'), { name: { en: nmv, es: nmv }, cost: cv.v, cur: 'COP', type: 'one', status: 'plan', month: nk, outcome: 'go', kind: 'extra', boughtAt: 0 }, 'set');
-      added.push({ name: nmv, v: cv.v }); addedSum += cv.v; nameIn.value = ''; amtIn.value = ''; draw(); nameIn.focus();
+      added.push({ name: nmv, v: cv.v }); addedSum += cv.v; extraList.append(h('div', { class: 'crow small' }, h('span', { text: nmv + ' ✓' }), h('span', { class: 'mono', text: '−' + fmt(cv.v) }))); nameIn.value = ''; amtIn.value = ''; draw(); nameIn.focus();
     }
-    var card = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true' },
+    var extraList = h('div', { class: 'calc' });
+    var det = h('details', { style: 'margin-top:6px' }, h('summary', { style: 'cursor:pointer;font-weight:600', text: L('See and edit every cost of ' + mname, 'Ver y editar todos los gastos de ' + mname) }), edBox);
+    var card = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true', style: 'max-height:92vh;overflow:auto' },
       h('h2', { text: '🗓️ ' + L('Let us prepare ' + mname, 'Preparemos ' + mname) }),
-      h('p', { class: 'muted small', style: 'margin:0', text: L('Besides the fixed costs, what extra expenses do you have in ' + mname + '? Birthdays, insurance, school, a trip, a repair…', 'Aparte de los costos fijos, ¿qué gastos extra tienes en ' + mname + '? Cumpleaños, seguros, colegio, un viaje, una reparación…') }),
-      resBox, listBox, h('div', { class: 'row', style: 'margin-top:10px' }, h('label', { class: 'f' }, L('What', 'Qué'), nameIn), h('label', { class: 'f' }, L('Amount (COP)', 'Monto (COP)'), amtIn)), h('div', { style: 'margin-top:8px' }, addB),
-      h('div', { class: 'acts' }, laterB, doneB));
+      h('p', { class: 'muted small', style: 'margin:0', text: L('Besides the fixed costs, what extra expenses do you have in ' + mname + '? Add them, then pick an option to make the month add up, or edit it yourself.', 'Aparte de los costos fijos, ¿qué gastos extra tienes en ' + mname + '? Agrégalos, y luego elige una opción para que el mes cuadre, o edítalo tú.') }),
+      resBox,
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('label', { class: 'f' }, L('Extra expense', 'Gasto extra'), nameIn), h('label', { class: 'f' }, L('Amount (COP)', 'Monto (COP)'), amtIn)), h('div', { style: 'margin:8px 0' }, addB), extraList,
+      h('h3', { class: 'fc-h', text: L('Options to make it add up', 'Opciones para que cuadre') }), optBox, det,
+      h('div', { class: 'acts' }, laterB, doneB, applyB));
     var bg = h('div', { class: 'modal-bg' }, card);
     function close() { planOpen = false; bg.remove(); document.removeEventListener('keydown', onK, true); }
     function onK(e) { if (e.key === 'Escape') { e.stopPropagation(); laterB.click(); } if (e.key === 'Enter' && (document.activeElement === nameIn || document.activeElement === amtIn)) { e.preventDefault(); addExtra(); } }
     addB.addEventListener('click', addExtra);
-    doneB.addEventListener('click', function () { if (nameIn.value.trim() && amtIn.value.trim()) addExtra(); state.cfg.planAsked = nk; save('config/main', { planAsked: nk }); toast(L(cap(mname) + ' reviewed.', cap(mname) + ' revisado.')); close(); });
+    function markDone() { state.cfg.planAsked = nk; save('config/main', { planAsked: nk }); }
+    doneB.addEventListener('click', function () { if (nameIn.value.trim() && amtIn.value.trim()) addExtra(); markDone(); toast(L(cap(mname) + ' reviewed.', cap(mname) + ' revisado.')); close(); });
+    applyB.addEventListener('click', function () {
+      applyB.disabled = true; var b = state.db.batch(), base = 'users/' + state.user.uid + '/';
+      itemsAll.forEach(function (it) { if (Math.abs(lineCut[it.id] - cut0[it.id]) > 0.0001) b.update(state.db.doc(base + 'items/' + it.id), { cut: lineCut[it.id] }); });
+      decRows.forEach(function (r) { if (r.st === 'move') b.update(state.db.doc(base + 'decisions/' + r.x.d.id), { month: after }); else if (r.st === 'drop') b.update(state.db.doc(base + 'decisions/' + r.x.d.id), { outcome: 'drop' }); });
+      b.update(state.db.doc(base + 'config/main'), { planAsked: nk });
+      b.commit().then(function () { state.cfg.planAsked = nk; toast(L('Applied. ' + cap(mname) + ' now adds up as shown.', 'Aplicado. ' + cap(mname) + ' ahora cuadra como se mostró.')); close(); }, function (e) { applyB.disabled = false; toast(e.message); });
+    });
     laterB.addEventListener('click', function () { try { sessionStorage.setItem('pm_plan_later', nk); } catch (e) { } close(); });
-    document.addEventListener('keydown', onK, true); document.body.append(bg); draw(); nameIn.focus();
+    document.addEventListener('keydown', onK, true); document.body.append(bg); buildEd(); draw(); nameIn.focus();
   }
   function maybeAskNext() {
     if (planOpen || !state.calc || !state.cfg || !state.items.size || !isAdult()) return;
@@ -1220,7 +1270,7 @@
             document.addEventListener('keydown', onK, true); document.body.append(bg); calc();
           }
           var fixBtn = f.short > 0 ? h('button', { class: 'btn small', type: 'button', style: 'margin-top:10px', text: '🌱 ' + L('Propose how to make ' + mn + ' add up', 'Proponer cómo hacer que ' + mn + ' cuadre') }) : null;
-          if (fixBtn) fixBtn.addEventListener('click', openFix);
+          if (fixBtn) fixBtn.addEventListener('click', openNextPlan);
           nodes.push(h('div', { class: 'card fc', style: 'margin-top:14px' },
             h('h2', { text: '🔮 ' + L('How ' + mn + ' looks', 'Cómo viene ' + mn) }),
             h('p', { style: 'margin:0 0 10px' }, h('span', { class: 'chip ' + tone, text: headTxt }), fixBtn ? h('span', null, ' ') : null, fixBtn),
