@@ -34,7 +34,7 @@
     return e;
   }
   var tt;
-  function toast(m) { var t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(function () { t.hidden = true; }, 4000); }
+  function toast(m, ms) { var t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(function () { t.hidden = true; }, ms || 4000); }
   function newId(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
 
   /* ---------- labels ---------- */
@@ -472,7 +472,7 @@
     var decSig = '';
     function decOpts() { return Array.from(state.decs.values()).filter(function (d) { return d.status !== 'bought' && d.type !== 'monthly' && d.outcome !== 'drop'; }).sort(function (a, b) { return (a.month || '').localeCompare(b.month || ''); }); }
     var saveBtn = h('button', { class: 'btn', type: 'button', text: L('Save entry', 'Guardar registro') });
-    var strip = h('div', { class: 'strip' }), list = h('div', { class: 'list' });
+    var strip = h('div', { class: 'strip' }), list = h('div', { class: 'list' }), limBox = h('div');
     var itemSig = '';
     function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
     function hintLog() { var r = convertInput(amt.value, cur.value === 'COP' ? 'COP' : 'COP'); var q2 = convertInput(amt.value + ' ' + cur.value, 'COP').v; amtHint.textContent = (cur.value !== 'COP' && typeof q2 === 'number' && !isNaN(q2) && q2) ? '≈ ' + fmt(q2) + ' COP' : ''; }
@@ -493,7 +493,9 @@
       if (did) iid = '';
       var kd = did && kind.value === 'bill' ? 'spend' : kind.value;
       if (kind.value === 'bill' && !iid && !did && note.value.trim()) { var mt = parseQuick(note.value); if (mt.item) iid = mt.item; else toast(L('No budget line chosen: it is subtracted from the total. Tap ✎ on the entry to pick the line.', 'Sin línea elegida: se resta del total. Toca ✎ en el registro para elegir la línea.')); }
+      if (kd === 'spend' && !did && !limitGate(v * f)) return;
       save('log/' + newId('e'), { at: at, kind: kd, amount: v, cur: cur.value, cop: v * f, note: note.value.trim(), itemId: iid, decId: did }, 'set');
+      if (kd === 'spend' && !did) limitAfter(v * f);
       var dx = did && c.decs.filter(function (z) { return z.d.id === did; })[0];
       if (dx) { var dl0 = Math.max(0, dx.cop - v * f); toast(dl0 <= 0.5 ? L('✓ Paid: ', '✓ Pagada: ') + nm(dx.d.name) : nm(dx.d.name) + L(': still to pay ', ': falta por pagar ') + fmt(dl0)); }
       if (kind.value === 'bill' && iid && state.items.get(iid)) {
@@ -544,8 +546,9 @@
         var kd = did && eKind.value === 'bill' ? 'spend' : eKind.value;
         if (eKind.value === 'bill' && !iid && !did && eNote.value.trim()) { var mt = parseQuick(eNote.value); if (mt.item) iid = mt.item; }
         if (eKind.value !== 'bill') iid = eItem.value || '';
+        if (kd === 'spend' && !did && !limitGate(v * f, e.id)) return;
         save('log/' + e.id, { at: at, kind: kd, amount: v, cur: eCur.value, cop: v * f, note: eNote.value.trim(), itemId: iid, decId: did }, 'update');
-        toast(L('✓ Entry updated.', '✓ Registro actualizado.')); close();
+        toast(L('✓ Entry updated.', '✓ Registro actualizado.')); if (kd === 'spend' && !did) limitAfter(v * f, e.id); close();
       });
       document.body.append(bg); setTimeout(function () { eAmt.focus(); eAmt.select(); }, 30);
     }
@@ -559,7 +562,7 @@
         h('div', { class: 'row', style: 'margin-top:12px' },
           h('label', { class: 'f', for: 'l-note' }, L('Note', 'Nota'), note), h('label', { class: 'f', for: 'l-item' }, L('Budget line (for bills)', 'Línea del presupuesto (para cuentas)'), item)),
         h('div', { class: 'row', style: 'margin-top:12px' }, h('label', { class: 'f', for: 'l-dec' }, L('Or: planned purchase this pays (sofa, watch…)', 'O: compra planeada que paga (sofá, reloj…)'), decSel)),
-        h('div', { style: 'margin-top:12px' }, saveBtn)),
+        h('div', { style: 'margin-top:12px' }, limBox, saveBtn)),
       h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', { text: L('Since you last set the cash', 'Desde que fijaste el efectivo') }), strip),
       h('h2', { class: 'muted', style: 'margin:18px 0 8px;font-size:14px', text: L('Entries', 'Registros') }),
       h('div', { class: 'card' }, list));
@@ -592,6 +595,7 @@
         var entries = Array.from(state.log.values()).sort(function (a, b) { return b.at - a.at; });
         var since = entries.filter(function (e) { return e.at >= (cfg.cashAt || 0); });
         var inc = 0, out = 0; since.forEach(function (e) { if (e.kind === 'income') inc += e.cop; else out += e.cop; });
+        limBox.replaceChildren(); var lc0 = limitCard(); if (lc0) limBox.append(lc0);
         strip.replaceChildren(s(L('Cash today', 'Efectivo hoy'), fmt(c.cash)), s(L('Cash when last set', 'Efectivo al fijarlo'), fmt(cfg.cashBase || 0)), s(L('Income logged since', 'Ingresos registrados desde'), '+' + fmt(inc)), s(L('Spent since', 'Gastado desde'), '−' + fmt(out)), s(L('Bills paid this month', 'Cuentas pagadas este mes'), fmt(c.billsPaid)));
         list.replaceChildren();
         if (!entries.length) list.append(h('div', { class: 'empty', text: L('No entries yet.', 'Sin registros aún.') }));
@@ -616,6 +620,9 @@
     function lab(text, f, hint) { return h('label', { class: 'f' }, text, f.el, hint ? h('span', { class: 'hint', text: hint }) : null); }
     function cfgNum(key, o) { o = o || {}; if (!o.noconv) o.pick = true; var f = numField(function () { return plain(state.cfg[key] || 0); }, function (v) { state.cfg[key] = v; save('config/main', (function () { var p = {}; p[key] = v; return p; })()); }, o); fields.push(f); return f; }
     function cfgPct(key) { var f = numField(function () { return plain((state.cfg[key] || 0) * 100); }, function (v) { state.cfg[key] = v / 100; save('config/main', (function () { var p = {}; p[key] = v / 100; return p; })()); }, { noconv: true }); fields.push(f); return f; }
+    var limMode = h('select', { id: 'lim-mode' }, h('option', { value: 'warn', text: L('Warn me', 'Avisarme') }), h('option', { value: 'block', text: L('Block new spending', 'Bloquear gastos nuevos') }));
+    limMode.addEventListener('change', function () { state.cfg.limitMode = limMode.value; save('config/main', { limitMode: limMode.value }); });
+    fields.push({ sync: function () { if (document.activeElement !== limMode) limMode.value = state.cfg.limitMode === 'block' ? 'block' : 'warn'; } });
     var pkStart = h('input', { type: 'month', id: 'pk-start' });
     pkStart.addEventListener('change', function () { if (!/^\d{4}-\d{2}$/.test(pkStart.value)) return; state.cfg.pocketStart = pkStart.value; save('config/main', { pocketStart: pkStart.value }); });
     fields.push({ sync: function () { if (document.activeElement !== pkStart) pkStart.value = state.cfg.pocketStart || thisMonth(); } });
@@ -680,6 +687,8 @@
             h('div', { class: 'row' }, lab(L('Income CONFIRMED still to arrive this month (COP)', 'Ingreso CONFIRMADO que aún llega este mes (COP)'), cfgNum('confirmed'), L('Only money that is certain.', 'Solo dinero seguro.')),
               lab(L('Bills already paid before you started logging (COP)', 'Cuentas ya pagadas antes de empezar a registrar (COP)'), cfgNum('billsPaid'), L('Logged bills are added automatically.', 'Las cuentas registradas se suman solas.'))),
             lab(L('Family savings each month (COP)', 'Ahorro familiar cada mes (COP)'), cfgNum('reserve'), L('Leaves the month on day 1 and goes into the family savings pocket. Never counted as spendable.', 'Sale del mes el día 1 y entra al bolsillo de ahorro familiar. Nunca se cuenta como gastable.')),
+            h('div', { class: 'row' }, lab(L('Monthly spending limit (COP, 0 = off)', 'Límite de gasto del mes (COP, 0 = apagado)'), cfgNum('spendLimit'), L('Counts only "Other spending" (outside the budget lines and not a planned purchase).', 'Cuenta solo "Otro gasto" (fuera de las líneas del presupuesto y que no sea compra planeada).')),
+              lab(L('When the limit is reached', 'Cuando llegue al límite'), { el: limMode }, L('Warn: shows a warning. Block: refuses new spending.', 'Avisar: muestra una advertencia. Bloquear: no deja registrar más gastos.'))),
             h('div', { class: 'row' }, lab(L('Family savings pocket: balance before this month (COP)', 'Bolsillo de ahorro familiar: saldo antes de este mes (COP)'), cfgNum('pocketBase'), L('What was already saved. Use 0 if it starts empty.', 'Lo que ya estaba ahorrado. Pon 0 si empieza vacío.')),
               lab(L('Counting from (month)', 'Contando desde (mes)'), { el: pkStart }, L('The first month that put money into the pocket.', 'El primer mes que puso plata en el bolsillo.'))))),
         h('div', { class: 'card' }, h('h2', { text: L('The rule and the plan', 'La regla y el plan') }),
@@ -1011,13 +1020,16 @@
                 L('Lifestyle and travel (outings, clothes, trips) can be cut down to 500,000 a month.', 'Estilo de vida y viajes (salidas, ropa, viajes) se pueden bajar hasta 500.000 al mes.'),
                 L('The severance for the 2 employees is added on Decide as a one-time cost, amount to be set.', 'La liquidación de los 2 empleados se agrega en Decidir como gasto único, monto por definir.')].map(function (t) { return h('li', { text: t }); })), ab));
         }
+        var balToday = c.real - (cfg.confirmed || 0);
+        function balBox(title, v, sub) { return h('div', { class: 'bal2-box' }, h('div', { class: 'muted small', text: title }), h('div', { class: 'big' + (v < 0 ? ' neg' : '') }, (v < 0 ? '−' : '') + fmt(Math.abs(v)), h('span', { class: 'unit', text: 'COP' })), h('div', { class: 'muted small', text: sub })); }
         nodes.push(h('div', { class: 'hero' },
-          h('div', { class: 'card' }, h('h2', { text: L('Available at month-end, after bills', 'Disponible a fin de mes, después de cuentas') }),
-            h('div', { class: 'big' + (c.real < 0 ? ' neg' : '') }, (c.real < 0 ? '−' : '') + fmt(Math.abs(c.real)), h('span', { class: 'unit', text: 'COP' })),
-            h('p', { class: 'muted small', style: 'margin:6px 0 0', text: c.real >= 0 ? L('After the bills of the month and the reserve, this is what is left.', 'Después de las cuentas del mes y la reserva, esto es lo que queda.') : L('After the bills of the month and the reserve, this is what is missing.', 'Después de las cuentas del mes y la reserva, esto es lo que falta.') }),
+          h('div', { class: 'card' }, h('h2', { text: L('Where we stand', 'Dónde estamos') }),
+            h('div', { class: 'bal2' },
+              balBox(L('Today', 'Hoy'), balToday, L('With the money we have now, before what is still to arrive.', 'Con la plata que tenemos ahora, sin contar lo que todavía llega.')),
+              balBox(L('At month-end', 'A fin de mes'), c.real, L('If what we are waiting for arrives.', 'Si llega lo que estamos esperando.'))),
+            h('p', { class: 'muted small', style: 'margin:8px 0 0', text: balToday < 0 ? L('Today the money in hand does not cover everything left this month: ' + fmt(-balToday) + ' depends on what is still to arrive.', 'Hoy la plata en mano no cubre todo lo que falta del mes: ' + fmt(-balToday) + ' dependen de lo que todavía llega.') : L('Today the money in hand covers everything left this month.', 'Hoy la plata en mano cubre todo lo que falta del mes.') }),
             h('div', { class: 'calc' },
-              [[L('Money we have today', 'Plata que tenemos hoy'), c.cash, 1], [L('Money still to arrive this month', 'Plata que todavía llega este mes'), cfg.confirmed || 0, 1], [c.remActive ? L('Bills still to pay from today to month-end', 'Cuentas que faltan pagar de hoy a fin de mes') : L('Monthly bills still to pay', 'Cuentas del mes por pagar'), c.billsDue, -1], [L('Seasonal and surprise costs this month', 'Gastos de temporada e imprevistos de este mes'), c.seasonNow, -1], [L('Purchases you approved this month', 'Compras que aprobaste este mes'), c.committed - c.seasonNow + c.bought, -1], [L('Family savings (goes to the pocket)', 'Ahorro familiar (va al bolsillo)'), cfg.reserve || 0, -1]].filter(function (r) { return r[1]; }).map(function (r) { return h('div', { class: 'crow' }, h('span', { text: (r[2] > 0 ? '+ ' : '− ') + r[0] }), h('span', { class: 'mono', text: fmt(r[1]) })); }),
-              h('div', { class: 'crow tot' }, h('span', { text: L('= Available', '= Disponible') }), h('span', { class: 'mono' + (c.real < 0 ? ' neg' : ''), text: (c.real < 0 ? '−' : '') + fmt(Math.abs(c.real)) }))),
+              [[L('Money we have today', 'Plata que tenemos hoy'), c.cash, 1], [L('Family savings (goes to the pocket)', 'Ahorro familiar (va al bolsillo)'), cfg.reserve || 0, -1], [c.remActive ? L('Bills still to pay from today to month-end', 'Cuentas que faltan pagar de hoy a fin de mes') : L('Monthly bills still to pay', 'Cuentas del mes por pagar'), c.billsDue, -1], [L('Seasonal and surprise costs this month', 'Gastos de temporada e imprevistos de este mes'), c.seasonNow, -1], [L('Purchases you approved this month', 'Compras que aprobaste este mes'), c.committed - c.seasonNow + c.bought, -1], [L('= Balance today', '= Balance de hoy'), balToday, 2], [L('Money still to arrive this month', 'Plata que todavía llega este mes'), cfg.confirmed || 0, 1], [L('= Balance at month-end', '= Balance a fin de mes'), c.real, 2]].filter(function (r) { return r[1] || r[2] === 2; }).map(function (r) { return r[2] === 2 ? h('div', { class: 'crow tot' }, h('span', { text: r[0] }), h('span', { class: 'mono' + (r[1] < 0 ? ' neg' : ''), text: (r[1] < 0 ? '−' : '') + fmt(Math.abs(r[1])) })) : h('div', { class: 'crow' }, h('span', { text: (r[2] > 0 ? '+ ' : '− ') + r[0] }), h('span', { class: 'mono', text: fmt(r[1]) })); })),
             (function () { var rb = h('button', { class: 'btn sec small', type: 'button', text: c.remActive ? L('See or change what is left to pay this month', 'Ver o cambiar lo que falta pagar este mes') : L('Count only what is left to pay this month', 'Contar solo lo que falta pagar este mes') }); rb.addEventListener('click', openRest); return h('p', { style: 'margin:10px 0 0' }, rb, h('span', { class: 'muted small', style: 'margin-left:8px', text: c.remActive ? L('From next month the normal monthly costs count again.', 'Desde el mes que viene vuelven a contar los costos normales del mes.') : L('Today is mid-month, so most bills may be paid already.', 'Hoy ya vamos a mitad de mes: muchas cuentas pueden estar pagadas.') })); })(),
             c.paidLines > 0 ? h('p', { class: 'muted small', style: 'margin:6px 0 0', text: L('✓ ' + c.paidLines + (c.paidLines === 1 ? ' bill paid this month' : ' bills paid this month') + ' · ' + c.openLines + ' still to pay', '✓ ' + c.paidLines + (c.paidLines === 1 ? ' cuenta pagada este mes' : ' cuentas pagadas este mes') + ' · ' + c.openLines + ' por pagar') }) : null,
             c.pending > 0 ? h('p', { class: 'muted small', style: 'margin:8px 0 0', text: L('Not counted: ' + fmt(c.pending) + ' in purchases still waiting for your decision on the Decide tab.', 'No cuenta: ' + fmt(c.pending) + ' en compras que todavía esperan tu decisión en la pestaña Decidir.') }) : null,
@@ -1097,6 +1109,7 @@
         var ew = evalWeek(0), fc = { good: ['🌿', L('A good week so far', 'Buena semana hasta ahora')], warn: ['🧡', L('Keep an eye on it', 'Hay que cuidarlo')], bad: ['🌧️', L('A tough week', 'Una semana difícil')], mute: ['📝', L('No records yet this week', 'Aún sin registros esta semana')] }[ew.code];
         var wkCard = h('div', { class: 'card' }, h('h2', { text: L('This week', 'Esta semana') }), h('div', { class: 'wk-mini' }, h('span', { class: 'wk-face', 'aria-hidden': 'true', text: fc[0] }), h('div', null, h('b', { text: fc[1] }), h('p', { class: 'muted small', style: 'margin:4px 0 0', text: ew.recs.length ? ew.recs[0].text : '' }))), h('p', { style: 'margin:10px 0 0' }, h('a', { href: '#week', class: 'link', text: L('Open the weekly review →', 'Abrir la evaluación semanal →') })));
         nodes.push(h('div', { class: 'grid g2', style: 'margin-top:14px' }, covCard, wkCard));
+        (function () { var lc = limitCard(); if (lc) nodes.push(h('div', { class: 'card', style: 'margin-top:14px' }, lc)); })();
         // family savings pocket
         (function () {
           if (!(c.reserve > 0 || cfg.pocketBase > 0)) return;
@@ -1295,6 +1308,34 @@
     return { el: d, sync: function (it) { if (document.activeElement !== d) d.value = get(it) || ''; } };
   }
   function nextMonthKey() { var n = new Date(); n = new Date(n.getFullYear(), n.getMonth() + 1, 1); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); }
+  // monthly spending limit: counts only 'Other spending' with no planned purchase
+  function limitInfo(excludeId) {
+    var lim = (state.cfg && state.cfg.spendLimit) || 0; if (!(lim > 0)) return null;
+    var d = new Date(), st = new Date(d.getFullYear(), d.getMonth(), 1).getTime(), spent = 0;
+    state.log.forEach(function (e) { if (e.kind === 'spend' && !e.decId && e.at >= st && e.id !== excludeId) spent += e.cop || 0; });
+    return { lim: lim, spent: spent, left: lim - spent, block: state.cfg.limitMode === 'block' };
+  }
+  function limitGate(add, excludeId) {
+    var li = limitInfo(excludeId); if (!li || !li.block) return true;
+    if (li.spent + add > li.lim + 0.5) {
+      toast(li.left <= 0.5 ? L('Limit reached: ' + fmt(li.lim) + ' this month. No more spending can be logged. Raise the limit in Setup if you really need to.', 'Límite alcanzado: ' + fmt(li.lim) + ' este mes. No se pueden registrar más gastos. Sube el límite en Ajustes si de verdad lo necesitas.') : L('Not saved: this would pass the monthly limit. You only have ' + fmt(li.left) + ' left of ' + fmt(li.lim) + '.', 'No se guardó: esto pasaría el límite del mes. Solo te quedan ' + fmt(li.left) + ' de ' + fmt(li.lim) + '.'), 9000);
+      return false;
+    }
+    return true;
+  }
+  function limitAfter(add, excludeId) {
+    var li = limitInfo(excludeId); if (!li) return;
+    if (li.spent + add >= li.lim - 0.5) toast(li.block ? L('⚠️ You reached the monthly limit of ' + fmt(li.lim) + '. No more spending will be accepted this month.', '⚠️ Llegaste al límite del mes: ' + fmt(li.lim) + '. No se aceptan más gastos este mes.') : L('⚠️ You reached the monthly limit of ' + fmt(li.lim) + '. Stop spending now.', '⚠️ Llegaste al límite del mes: ' + fmt(li.lim) + '. No gastes más.'), 9000);
+  }
+  function limitCard() {
+    var li = limitInfo(); if (!li) return null;
+    var pct = Math.min(100, Math.max(0, li.spent / li.lim * 100)), over = li.left <= 0.5, near = !over && pct >= 80;
+    var col = over ? '#c0392b' : near ? '#d9822b' : '#2e8b57';
+    return h('div', { class: 'lim-box', style: 'margin:0 0 12px' },
+      h('div', { style: 'display:flex;justify-content:space-between;gap:8px;font-size:14px' }, h('b', { text: L('Spending limit this month', 'Límite de gasto del mes') }), h('span', { class: 'mono', text: fmt(li.spent) + ' / ' + fmt(li.lim) })),
+      h('div', { style: 'height:8px;border-radius:6px;background:rgba(128,128,128,.25);margin:6px 0;overflow:hidden' }, h('div', { style: 'height:100%;width:' + pct + '%;background:' + col })),
+      h('p', { class: 'small', style: 'margin:0;color:' + (over || near ? col : 'inherit'), text: over ? L('Limit reached. ' + (li.block ? 'New spending is blocked.' : 'Stop spending now.'), 'Límite alcanzado. ' + (li.block ? 'Los gastos nuevos están bloqueados.' : 'No gastes más.')) : L(fmt(li.left) + ' left to spend this month.', 'Quedan ' + fmt(li.left) + ' para gastar este mes.') }));
+  }
   function thisMonth() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
   function buildMe() {
     var gRows = new Map(), tRows = new Map(), td = function (c, k) { return h('td', { class: c || '' }, k); };

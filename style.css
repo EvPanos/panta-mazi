@@ -327,3 +327,6 @@ table.bud td.c-name{width:30%}table.bud td.c-note{width:22%}
 .fc-m{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line,#e6d9d0);border-radius:12px}
 .fc-m b{font-size:13px}.fc-m .mono{font-size:16px}
 @media (max-width:560px){.fc-mini{grid-template-columns:1fr}}
+
+.bal2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:6px}.bal2-box{padding:10px 12px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:12px}.bal2-box .big{font-size:clamp(22px,6vw,34px);margin:4px 0}.bal2-box .unit{font-size:12px;margin-left:4px}@media(max-width:420px){.bal2{gap:8px}.bal2-box{padding:8px}}
+.bal2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.bal2-box{min-width:0}.bal2-box .big{font-size:clamp(18px,5vw,34px);white-space:nowrap}@media(max-width:420px){.bal2-box .big{font-size:21px}.bal2-box .unit{display:block;margin:0}}
