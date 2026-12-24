@@ -607,7 +607,13 @@
     if (decId && decBest >= 1 && decBest > decSecond && decBest > best) out.dec = decId;
     // only a clear, unique match counts; long notes need two shared words; a tie or a better planned-purchase match means no line
     if (best >= 1 && best > second && best > decBest && (tw.length <= 6 || best >= 2)) out.item = bestId;
-    if (/(received|got paid|arrived|income|commission|salary|deposit|cobr|recib|lleg|comisi|salario|ingreso|me pagaron)/i.test(text)) { out.kind = 'income'; out.item = ''; }
+    // the verb decides: "pagué / paid / gasté / compré" is always an expense; "recibí / me pagaron / cobré / llegó la comisión" is income
+    var END = '(?![a-záéíóúñ])', payRe = new RegExp('(^|[^a-záéíóúñ])(pagu[eé]|pagamos|pagu[eé]mos|pagado|pagada|gast[eé]|gastamos|compr[eé]|compramos|abon[eé]|abonamos|transfer[ií]|cancel[eé]|i paid|we paid|paid|spent|bought|purchased)' + END, 'i'),
+      recvRe = new RegExp('(^|[^a-záéíóúñ])(recib[ií]|recibio|recibió|recibimos|cobr[eé]|cobramos|me pagaron|nos pagaron|me pag[oó]|nos pag[oó]|me consignaron|me depositaron|received|got paid|was paid)' + END, 'i'),
+      nounRe = /(^|[^a-záéíóúñ])(income|commission|salary|deposit|ingreso|ingresos|comisi[oó]n|comision|salario|lleg[oó]|llego|arrived)(?![a-záéíóúñ])/i;
+    var pPay = text.search(payRe), pRecv = text.search(recvRe), isIncome;
+    if (pPay >= 0 && (pRecv < 0 || pPay < pRecv)) isIncome = false; else if (pRecv >= 0) isIncome = true; else isIncome = pPay < 0 && nounRe.test(text);
+    if (isIncome) { out.kind = 'income'; out.item = ''; out.dec = ''; }
     else if (out.item) out.kind = 'bill';
     return out;
   }
