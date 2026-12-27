@@ -698,11 +698,11 @@
   function unassignedCard() {
     var u = unassigned(), a = state.auto || {}, na = Object.keys(a).length;
     if (!u.length && !na) return null;
-    var box = h('div', { class: 'card', style: 'margin:12px 0;border-left:4px solid var(--accent,#C4492A)' });
+    var box = h('div', { class: 'card', style: 'margin:12px 0;border-left:4px solid ' + (u.length ? 'var(--accent,#C4492A)' : '#7aa874') });
     if (u.length) {
       var tot = 0; u.forEach(function (e) { tot += e.cop || 0; });
-      var b = h('button', { class: 'btn', type: 'button', text: L('Assign them to the plan →', 'Asignarlos al plan →') }); b.addEventListener('click', function () { openLinkPicker(u); });
-      box.append(h('p', { style: 'margin:0 0 8px', text: L('⚠ ' + u.length + ' payment(s) (' + fmt(tot) + ') do not match anything in the plan. Until you tell me where they go, they count as extra spending and lower the month-end balance.', '⚠ ' + u.length + ' pago(s) (' + fmt(tot) + ') no coinciden con nada del plan. Mientras no me digas a dónde van, cuentan como gasto extra y bajan el balance de fin de mes.') }), b);
+      var b = h('button', { class: 'btn', type: 'button', text: L('Move them to a line →', 'Moverlos a una línea →') }); b.addEventListener('click', function () { openLinkPicker(u); });
+      box.append(h('p', { style: 'margin:0 0 8px', text: L(u.length + ' payment(s) (' + fmt(tot) + ') do not match anything in the plan, so they count as extra spending. If one belongs to a budget line, you can move it.', u.length + ' pago(s) (' + fmt(tot) + ') no coinciden con nada del plan, por eso cuentan como gasto extra. Si alguno es de una línea del presupuesto, puedes moverlo.') }), b);
     }
     if (na) {
       var all = []; state.log.forEach(function (e) { if (a[e.id]) all.push(e); });
@@ -721,6 +721,7 @@
       var iw = words(nm(it.name) + ' ' + (it.name && it.name.en || '') + ' ' + (it.name && it.name.es || '')), sc = 0;
       tw.forEach(function (w) { if (iw.indexOf(w) >= 0) sc++; });
       sc += aliasBoost(text, nm(it.name) + ' ' + (it.name && it.name.en || '') + ' ' + (it.name && it.name.es || ''), false);
+      if (sc > 0 && state.calc && state.calc.rows && state.calc.rows[it.id] && state.calc.rows[it.id].base > 0.5) sc += 0.5; // tie-break: a line that really has budget wins over an empty one
       if (sc > best) { second = best; best = sc; bestId = it.id; } else if (sc > second) second = sc;
     });
     // planned purchases (sofa, watch...) are not budget lines: if the text fits one of them as well or better, do not force a budget line
@@ -782,7 +783,7 @@
       if (kd === 'spend' && !did && !limitGate(v * f)) return;
       var eid = newId('e'), pickE = (kd !== 'income' && !iid && !did) ? { id: eid, at: at, kind: kd, cop: v * f, note: note.value.trim() } : null;
       save('log/' + eid, { at: at, kind: kd, amount: v, cur: cur.value, cop: v * f, note: note.value.trim(), itemId: iid, decId: did }, 'set');
-      if (pickE) setTimeout(function () { openLinkPicker([pickE]); }, 350);
+      if (pickE && !guessLink(pickE)) setTimeout(function () { toast(L('Counted as extra spending: it does not match anything in the plan. You can change it with ✎ in the Log.', 'Se contó como gasto extra: no coincide con nada del plan. Puedes cambiarlo con ✎ en el Registro.'), 5000); }, 400);
       if (kd === 'spend' && !did) limitAfter(v * f);
       var dx = did && c.decs.filter(function (z) { return z.d.id === did; })[0];
       if (dx) { var dl0 = Math.max(0, dx.cop - v * f); toast(dl0 <= 0.5 ? L('✓ Paid: ', '✓ Pagada: ') + nm(dx.d.name) : nm(dx.d.name) + L(': still to pay ', ': falta por pagar ') + fmt(dl0)); }
