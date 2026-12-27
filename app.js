@@ -388,7 +388,7 @@
       optBox.replaceChildren.apply(optBox, defs.map(function (d) {
         var pz = mkPreset(d[0]), ok = pz.net >= 0, ch = [];
         itemsAll.forEach(function (it) { if (Math.abs(pz.L[it.id] - cut0[it.id]) > 0.0001) ch.push(L('Cut ', 'Recortar ') + nm(it.name) + ' ' + Math.round(cut0[it.id] * 100) + '% → ' + Math.round(pz.L[it.id] * 100) + '%  (−' + fmt(c.rows[it.id].cop * (pz.L[it.id] - cut0[it.id])) + ' ' + L('a month', 'al mes') + ')'); });
-        decRows.forEach(function (r) { if (pz.D[r.x.d.id] === 'move') ch.push(L('Move ', 'Mover ') + nm(r.x.d.name) + L(' to ' + aname, ' a ' + aname) + '  (' + fmt(r.x.cop) + ')'); });
+        decRows.forEach(function (r) { if (pz.D[r.x.d.id] === 'move' && r.x.cop > 0) ch.push(L('Move ', 'Mover ') + nm(r.x.d.name) + L(' to ' + aname, ' a ' + aname) + '  (' + fmt(r.x.cop) + ')'); });
         var list = h('div', { class: 'small', style: 'margin:6px 0;padding-left:2px' }, ch.length ? ch.slice(0, 8).map(function (t) { return h('div', { text: '• ' + t }); }).concat(ch.length > 8 ? [h('div', { class: 'muted', text: L('and ' + (ch.length - 8) + ' more…', 'y ' + (ch.length - 8) + ' más…') })] : []) : [h('div', { class: 'muted', text: L('No changes needed.', 'No hace falta cambiar nada.') })]);
         var b = h('button', { class: 'btn sec', type: 'button', style: 'text-align:left;display:block;width:100%' }, h('b', { text: d[1] }), h('div', { class: 'small', text: d[2] }), list, h('div', { class: 'small ' + (ok ? 'pos' : 'neg'), text: cap(mname) + ': ' + fmtNet(pz.net) }), h('div', { class: 'small', style: 'margin-top:4px;font-weight:700', text: L('Choose this option →', 'Elegir esta opción →') }));
         b.addEventListener('click', function () { load(pz); det.open = true; }); return b;
@@ -458,7 +458,7 @@
     if (incDay > 0) { state.items.forEach(function (it) { var rw = c.rows[it.id]; if (!rw || !(rw.left > 0.5)) return; if (!it.dueDay || it.dueDay < incDay) dueRaw += rw.left; }); } else dueRaw = cfg.dueBefore || 0;
     return c.cash - (cfg.reserve || 0) - Math.min(dueRaw, c.billsDue);
   }
-  function quickAmt(text) { var m = String(text).match(/(\d[\d.,]*)\s*(k|mil|m|millones|millon|mm)?(?![a-záéíóúñ])/i); if (!m) return 0; var v = BL.parseAmt(m[1] + (m[2] || '')); return v && !isNaN(v) ? v : 0; }
+  function quickAmt(text) { var m = String(text).match(/(\d[\d.,]*)\s*(k|mil|m|millones|millon|mm|thousand|grand|million)?(?![a-záéíóúñ])/i); if (!m) return 0; var sf = (m[2] || '').toLowerCase(); sf = sf === 'thousand' || sf === 'grand' ? 'k' : sf === 'million' ? 'm' : sf; var v = BL.parseAmt(m[1] + sf); return v && !isNaN(v) ? v : 0; }
   function buyName(text) {
     var n = ' ' + String(text).toLowerCase() + ' ', m = n.match(/\s(?:unos|unas|una|un|el|la|los|las|some|an|a|the)\s+([a-záéíóúñ]+(?:\s+(?!que\b|por\b|cuest|vale|de\b|for\b|that\b|cost|at\b|y\b|and\b|me\b)[a-záéíóúñ]+){0,2})/);
     var t = m ? m[1].trim() : ''; return t ? t.charAt(0).toUpperCase() + t.slice(1) : L('Purchase', 'Compra');
