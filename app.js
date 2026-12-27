@@ -617,6 +617,72 @@
   /* ---------- LOG ---------- */
   var STOP = { para: 1, por: 1, pague: 1, pago: 1, pagos: 1, pagar: 1, pagado: 1, pagada: 1, pesos: 1, peso: 1, cuenta: 1, cuentas: 1, estos: 1, estas: 1, este: 1, esta: 1, paid: 1, pay: 1, payment: 1, with: 1, from: 1, porque: 1, voy: 1, sigue: 1, the: 1, for: 1, and: 1, del: 1, con: 1, car: 1, pet: 1, new: 1, one: 1, mes: 1, los: 1, las: 1, una: 1, que: 1 };
   function words(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 3 && !STOP[w] && !/^\d+$/.test(w); }); }
+  /* ---------- cross-check every expense against the plan ---------- */
+  var ALIASES = [
+    { t: /super\w*|mercado|\bd1\b|\bara\b|[eé]xito|jumbo|ol[ií]mpica|carulla|plaza|grocer\w*|vaquita/i, items: /comida|food|mercado|grocer/i, not: /mascota|pet|feta|eleni/i },
+    { t: /caf[eé]|restaurante|cine\b|salida|almuerzo|helado|coffee|restaurant|movie|\bbar\b/i, items: /salidas|going out|leisure|ocio/i },
+    { t: /regalo|gift|present\b/i, items: /regalo|gift/i, decs: /regalo|gift/i },
+    { t: /gasolina|tanque|combustible|fuel|gasoline|petrol/i, items: /gasolina|gasoline|fuel|combustible/i }
+  ];
+  function aliasBoost(text, name, isDec) {
+    var b = 0; ALIASES.forEach(function (a) { var re = isDec ? a.decs : a.items; if (re && a.t.test(text) && re.test(name) && !(a.not && a.not.test(name))) b = Math.max(b, 2); }); return b;
+  }
+  function unassigned() {
+    var c = state.calc; if (!c) return [];
+    var d = new Date(), st = new Date(d.getFullYear(), d.getMonth(), 1).getTime(), out = [];
+    state.log.forEach(function (e) {
+      if (e.kind === 'income' || e.at < st || e.extra || e.decId) return;
+      var rw = e.itemId && c.rows[e.itemId];
+      if (rw && (e.kind === 'bill' || rw.base > 0.5)) return;
+      out.push(e);
+    });
+    return out.sort(function (a, b) { return b.at - a.at; });
+  }
+  function openLinkPicker(list) {
+    if (!list || !list.length || document.querySelector('.link-picker')) return;
+    var c = state.calc, rowsEl = [], prev = document.activeElement;
+    function opts(sel) {
+      sel.append(h('option', { value: '', text: L('Choose where it goes…', 'Elige dónde va…') }), h('option', { value: 'x', text: L('Extra: it was not in the plan', 'Gasto extra: no estaba en el plan') }));
+      var g1 = h('optgroup', { label: L('Budget lines', 'Líneas del presupuesto') }), g2 = h('optgroup', { label: L('Planned purchases and seasonal costs', 'Compras planeadas y gastos de temporada') });
+      Array.from(state.items.values()).sort(function (a, b) { return (a.order || 0) - (b.order || 0); }).forEach(function (i) { var rw = c.rows[i.id]; if (rw && rw.base > 0.5) g1.append(h('option', { value: 'i:' + i.id, text: nm(i.name) + ' · ' + L('left ', 'quedan ') + fmt(rw.left) })); });
+      c.decs.forEach(function (z) { var dd = z.d; if (dd.status === 'bought' || dd.type === 'monthly' || dd.outcome === 'drop') return; g2.append(h('option', { value: 'd:' + dd.id, text: nm(dd.name) + ' · ' + L('left ', 'faltan ') + fmt(Math.max(0, z.cop - (z.paid || 0))) })); });
+      sel.append(g1, g2);
+    }
+    list.forEach(function (e) {
+      var sel = h('select', { 'aria-label': e.note || '' }); opts(sel);
+      var g = e.note ? parseQuick(e.note) : {}; var guess = g.dec ? 'd:' + g.dec : (g.item ? 'i:' + g.item : '');
+      sel.value = guess; if (sel.value !== guess) sel.value = '';
+      rowsEl.push({ e: e, sel: sel });
+    });
+    var saveB = h('button', { class: 'btn', type: 'button', text: L('Save', 'Guardar') }), closeB = h('button', { class: 'ghost', type: 'button', text: L('Not now', 'Ahora no') });
+    var card = h('div', { class: 'modal link-picker', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'lp-title' },
+      h('h2', { id: 'lp-title', text: L('Where does each payment go in the plan?', '¿A qué parte del plan va cada pago?') }),
+      h('p', { class: 'muted small', style: 'margin:0', text: L('A payment that was already in the plan (groceries, gifts, a purchase) is taken off that part, so it is not counted twice. Choose Extra only if it was not planned.', 'Un pago que ya estaba en el plan (mercado, regalos, una compra) se descuenta de esa parte y no se cuenta dos veces. Elige Extra solo si no estaba planeado.') }),
+      rowsEl.map(function (r) { return h('label', { class: 'f' }, h('span', null, h('b', { text: fmt(r.e.cop) }), ' · ' + (r.e.note || '').slice(0, 70)), r.sel); }),
+      h('div', { class: 'acts' }, closeB, saveB));
+    var bg = h('div', { class: 'modal-bg' }, card);
+    function close() { bg.remove(); document.removeEventListener('keydown', onKey, true); if (prev && prev.focus) prev.focus(); }
+    function onKey(ev) { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } }
+    document.addEventListener('keydown', onKey, true); closeB.addEventListener('click', close); bg.addEventListener('click', function (ev) { if (ev.target === bg) close(); });
+    saveB.addEventListener('click', function () {
+      var n = 0;
+      rowsEl.forEach(function (r) {
+        var v = r.sel.value; if (!v) return; n++;
+        if (v === 'x') save('log/' + r.e.id, { extra: true, itemId: '', decId: '' }, 'update');
+        else if (v.slice(0, 2) === 'i:') save('log/' + r.e.id, { extra: false, itemId: v.slice(2), decId: '' }, 'update');
+        else save('log/' + r.e.id, { extra: false, itemId: '', decId: v.slice(2), kind: 'spend' }, 'update');
+      });
+      toast(n ? L('✓ ' + n + ' payment(s) assigned to the plan.', '✓ ' + n + ' pago(s) asignado(s) al plan.') : L('Nothing chosen yet.', 'Todavía no elegiste nada.')); if (n) close();
+    });
+    document.body.append(bg); setTimeout(function () { var f = rowsEl[0].sel; if (f && f.focus) f.focus(); }, 30);
+  }
+  function unassignedCard() {
+    var u = unassigned(); if (!u.length) return null;
+    var tot = 0; u.forEach(function (e) { tot += e.cop || 0; });
+    var b = h('button', { class: 'btn', type: 'button', text: L('Assign them to the plan →', 'Asignarlos al plan →') }); b.addEventListener('click', function () { openLinkPicker(u); });
+    return h('div', { class: 'card', style: 'margin:12px 0;border-left:4px solid var(--accent,#C4492A)' },
+      h('p', { style: 'margin:0 0 8px', text: L('⚠ ' + u.length + ' payment(s) (' + fmt(tot) + ') are not assigned to the plan. Until you assign them they count as extra spending and lower the month-end balance.', '⚠ ' + u.length + ' pago(s) (' + fmt(tot) + ') no están asignados al plan. Mientras no los asignes, cuentan como gasto extra y bajan el balance de fin de mes.') }), b);
+  }
   function parseQuick(text) {
     var out = { kind: 'spend', amt: '', cur: 'COP', note: text.trim(), item: '', dec: '' };
     var m = text.match(/(\d[\d.,]*)\s*(k|mil|m|millones|millon|mm)?\b/i);
@@ -626,12 +692,14 @@
     state.items.forEach(function (it) {
       var iw = words(nm(it.name) + ' ' + (it.name && it.name.en || '') + ' ' + (it.name && it.name.es || '')), sc = 0;
       tw.forEach(function (w) { if (iw.indexOf(w) >= 0) sc++; });
+      sc += aliasBoost(text, nm(it.name) + ' ' + (it.name && it.name.en || '') + ' ' + (it.name && it.name.es || ''), false);
       if (sc > best) { second = best; best = sc; bestId = it.id; } else if (sc > second) second = sc;
     });
     // planned purchases (sofa, watch...) are not budget lines: if the text fits one of them as well or better, do not force a budget line
     state.decs.forEach(function (d) {
       var dw = words(nm(d.name) + ' ' + (d.name && d.name.en || '') + ' ' + (d.name && d.name.es || '')), sc = 0;
       tw.forEach(function (w) { if (dw.indexOf(w) >= 0) sc++; });
+      sc += aliasBoost(text, nm(d.name) + ' ' + (d.name && d.name.en || '') + ' ' + (d.name && d.name.es || ''), true);
       if (sc > decBest) { decSecond = decBest; decBest = sc; decId = (d.status !== 'bought' && d.type !== 'monthly' && d.outcome !== 'drop') ? d.id : ''; } else if (sc > decSecond) decSecond = sc;
     });
     if (decId && decBest >= 1 && decBest > decSecond && decBest > best) out.dec = decId;
@@ -662,7 +730,7 @@
     var decSig = '';
     function decOpts() { return Array.from(state.decs.values()).filter(function (d) { return d.status !== 'bought' && d.type !== 'monthly' && d.outcome !== 'drop'; }).sort(function (a, b) { return (a.month || '').localeCompare(b.month || ''); }); }
     var saveBtn = h('button', { class: 'btn', type: 'button', text: L('Save entry', 'Guardar registro') });
-    var strip = h('div', { class: 'strip' }), list = h('div', { class: 'list' }), limBox = h('div');
+    var strip = h('div', { class: 'strip' }), list = h('div', { class: 'list' }), limBox = h('div'), unBox = h('div');
     var itemSig = '';
     function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
     function hintLog() { var r = convertInput(amt.value, cur.value === 'COP' ? 'COP' : 'COP'); var q2 = convertInput(amt.value + ' ' + cur.value, 'COP').v; amtHint.textContent = (cur.value !== 'COP' && typeof q2 === 'number' && !isNaN(q2) && q2) ? '≈ ' + fmt(q2) + ' COP' : ''; }
@@ -679,13 +747,14 @@
       var c = state.calc, f = kind.value === 'income' ? BL.incFactor(cur.value, c.r) : BL.costFactor(cur.value, c.r);
       var ds = date.value || today(), at = ds === today() ? Date.now() : new Date(ds + 'T12:00:00').getTime();
       var iid = item.value || '', did = decSel.value || '';
-      if (!did && !iid && kind.value !== 'income' && note.value.trim()) { var md = parseQuick(note.value); if (md.dec) did = md.dec; }
+      if (!did && !iid && kind.value !== 'income' && note.value.trim()) { var md = parseQuick(note.value); if (md.dec) did = md.dec; else if (md.item) iid = md.item; }
       if (did) iid = '';
       var kd = did && kind.value === 'bill' ? 'spend' : kind.value;
-      if (kind.value === 'bill' && !iid && !did && note.value.trim()) { var mt = parseQuick(note.value); if (mt.item) iid = mt.item; else toast(L('No budget line chosen: it is subtracted from the total. Tap ✎ on the entry to pick the line.', 'Sin línea elegida: se resta del total. Toca ✎ en el registro para elegir la línea.')); }
+      if (kind.value === 'bill' && !iid && !did && note.value.trim()) { var mt = parseQuick(note.value); if (mt.item) iid = mt.item; }
       if (kd === 'spend' && !did && !limitGate(v * f)) return;
-      if (kd === 'spend' && !did && !iid) toast(L('Saved as other spending. If it belongs to a budget line (groceries, gifts…), tap ✎ and pick the line so it is not counted twice.', 'Guardado como otro gasto. Si es de una línea del presupuesto (mercado, regalos…), toca ✎ y elige la línea para que no se cuente dos veces.'), 7000);
-      save('log/' + newId('e'), { at: at, kind: kd, amount: v, cur: cur.value, cop: v * f, note: note.value.trim(), itemId: iid, decId: did }, 'set');
+      var eid = newId('e'), pickE = (kd !== 'income' && !iid && !did) ? { id: eid, at: at, kind: kd, cop: v * f, note: note.value.trim() } : null;
+      save('log/' + eid, { at: at, kind: kd, amount: v, cur: cur.value, cop: v * f, note: note.value.trim(), itemId: iid, decId: did }, 'set');
+      if (pickE) setTimeout(function () { openLinkPicker([pickE]); }, 350);
       if (kd === 'spend' && !did) limitAfter(v * f);
       var dx = did && c.decs.filter(function (z) { return z.d.id === did; })[0];
       if (dx) { var dl0 = Math.max(0, dx.cop - v * f); toast(dl0 <= 0.5 ? L('✓ Paid: ', '✓ Pagada: ') + nm(dx.d.name) : nm(dx.d.name) + L(': still to pay ', ': falta por pagar ') + fmt(dl0)); }
@@ -744,6 +813,7 @@
       document.body.append(bg); setTimeout(function () { eAmt.focus(); eAmt.select(); }, 30);
     }
     el = h('section', null,
+      unBox,
       h('div', { class: 'page-title' }, h('h1', { text: L('Log', 'Registro') }), h('p', { text: L('Write what happened in one line. The cash on the Dashboard follows.', 'Escribe lo que pasó en una línea. El efectivo del Panel lo sigue.') })),
       h('div', { class: 'card' }, h('h2', { text: L('Quick entry', 'Registro rápido') }),
         h('div', { class: 'quick' }, q, fill, mic),
@@ -787,6 +857,7 @@
         var since = entries.filter(function (e) { return e.at >= (cfg.cashAt || 0); });
         var inc = 0, out = 0; since.forEach(function (e) { if (e.kind === 'income') inc += e.cop; else out += e.cop; });
         limBox.replaceChildren(); var lc0 = limitCard(); if (lc0) limBox.append(lc0);
+        unBox.replaceChildren(); var uc0 = unassignedCard(); if (uc0) unBox.append(uc0);
         strip.replaceChildren(s(L('Cash today', 'Efectivo hoy'), fmt(c.cash)), s(L('Cash when last set', 'Efectivo al fijarlo'), fmt(cfg.cashBase || 0)), s(L('Income logged since', 'Ingresos registrados desde'), '+' + fmt(inc)), s(L('Spent since', 'Gastado desde'), '−' + fmt(out)), s(L('Bills paid this month', 'Cuentas pagadas este mes'), fmt(c.billsPaid)));
         list.replaceChildren();
         if (!entries.length) list.append(h('div', { class: 'empty', text: L('No entries yet.', 'Sin registros aún.') }));
@@ -1225,6 +1296,7 @@
             (incDay > 0 && noDay > 0) ? h('p', { class: 'muted small', style: 'margin:6px 0 0', text: L(noDay + ' bill line(s) have no pay day, so they count as due before the income. Set the day on the Budget tab.', noDay + ' línea(s) sin día de pago cuentan como que vencen antes del ingreso. Pon el día en la pestaña Presupuesto.') }) : null,
             (incDay <= 0) ? h('p', { class: 'muted small', style: 'margin:6px 0 0', text: L('Set the day the income arrives on Setup, and a pay day on each Budget line, so Today is exact.', 'Pon en Ajustes el día en que llega el ingreso, y el día de pago en cada línea del Presupuesto, para que Hoy sea exacto.') }) : null,
             (function () { var nx = BL.project(c, Date.now(), !!(cfg.cashBase) || state.log.size > 0, cfg.emergPct == null ? 0.5 : cfg.emergPct, cfg.contPct).months[1], nn = monthLong(nx.key).split(' ')[0]; return h('p', { class: 'small', style: 'margin:8px 0 0' }, h('b', { text: cap(nn) + ': ' }), h('span', { class: nx.netPlan < 0 ? 'neg' : '', text: nx.netPlan < 0 ? L('short ' + fmt(-nx.netPlan), 'faltan ' + fmt(-nx.netPlan)) : L('left over ' + fmt(nx.netPlan), 'sobran ' + fmt(nx.netPlan)) }), h('span', { class: 'muted', text: L(' with its costs, extras and savings. ', ' con sus costos, extras y ahorro. ') }), h('a', { href: '#months', class: 'link', text: L('See the months →', 'Ver los meses →') })); })(),
+            unassignedCard(),
             h('div', { class: 'calc' },
               [[L('TODAY', 'HOY'), 1, 3], [L('Money we have today (after what we already paid)', 'Dinero que tenemos hoy (ya descontado lo pagado)'), c.cash, 1], [L('Family savings this month (pocket so far: ' + fmt(c.pocket) + ')', 'Ahorro familiar de este mes (acumulado en el bolsillo: ' + fmt(c.pocket) + ')'), cfg.reserve || 0, -1], [L('Bills due before the income arrives', 'Cuentas que vencen antes de que llegue el ingreso'), dueEff, -1], [L('= Balance today', '= Balance de hoy'), balToday, 2], [L('FROM THE INCOME TO MONTH-END', 'DEL INGRESO A FIN DE MES'), 1, 3], [L('Money still to arrive this month', 'Plata que todavía llega este mes'), cfg.confirmed || 0, 1], [L('Bills still to pay this month', 'Cuentas que faltan por pagar este mes'), c.billsDue - dueEff, -1], [L('Seasonal and surprise costs this month', 'Gastos de temporada e imprevistos de este mes'), c.seasonNow, -1], [L('Purchases you approved this month', 'Compras que aprobaste este mes'), c.committed - c.seasonNow + c.bought, -1], [L('= Balance at month-end', '= Balance a fin de mes'), c.real, 2]].filter(function (r) { return r[1] || r[2] === 2; }).map(function (r) { return r[2] === 3 ? h('div', { class: 'crow', style: 'margin-top:8px' }, h('b', { class: 'muted small', text: r[0] })) : r[2] === 2 ? h('div', { class: 'crow tot' }, h('span', { text: r[0] }), h('span', { class: 'mono' + (r[1] < 0 ? ' neg' : ''), text: (r[1] < 0 ? '−' : '') + fmt(Math.abs(r[1])) })) : h('div', { class: 'crow' }, h('span', { text: r[0] }), h('span', { class: 'mono', text: (r[2] > 0 ? (r[0].indexOf('arrive') > -1 || r[0].indexOf('llega') > -1 ? '+' : '') : '−') + fmt(r[1]) })); })),
             (function () { var rb = h('button', { class: 'btn sec small', type: 'button', text: c.remActive ? L('See or change what is left to pay this month', 'Ver o cambiar lo que falta pagar este mes') : L('Count only what is left to pay this month', 'Contar solo lo que falta pagar este mes') }); rb.addEventListener('click', openRest); return h('p', { style: 'margin:10px 0 0' }, rb, h('span', { class: 'muted small', style: 'margin-left:8px', text: c.remActive ? L('From next month the normal monthly costs count again.', 'Desde el mes que viene vuelven a contar los costos normales del mes.') : L('Today is mid-month, so most bills may be paid already.', 'Hoy ya vamos a mitad de mes: muchas cuentas pueden estar pagadas.') })); })(),
