@@ -116,14 +116,53 @@
 
   var root, panel, msgs, input, chipsBox, btn, open = false;
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-  function say(text, who, goRoute, goLabel) {
+  function say(text, who, goRoute, goLabel, actions) {
     var m = el('div', 'hp-m ' + who); m.append(el('div', 'hp-t', text));
+    if (actions && actions.length) { var ab = el('div', 'hp-acts'); actions.forEach(function (a) { var g = el('button', 'hp-go' + (a.main ? ' main' : ''), a.label); g.type = 'button'; g.addEventListener('click', function () { ab.querySelectorAll('button').forEach(function (x) { x.disabled = true; }); a.fn(); }); ab.append(g); }); m.append(ab); }
     if (goRoute && hasRoute(goRoute)) { var g = el('button', 'hp-go', goLabel + ' →'); g.type = 'button'; g.addEventListener('click', function () { location.hash = '#' + goRoute; if (window.innerWidth < 700) toggle(false); }); m.append(g); }
     msgs.append(m); msgs.scrollTop = msgs.scrollHeight;
+  }
+  var pendingBuy = null;
+  function sgn(n) { return (n < 0 ? '−' : '') + money(Math.abs(n)); }
+  function buyIntent(q) {
+    var P = window.__pm, n = norm(q); if (!P || !S()) return null;
+    if (!/(compr|cuesta|cuestan|vale |valen|precio|cost|price|buy|quiero|encontr|found|me da|alcanza|afford|puedo|permit)/.test(n)) return null;
+    var cost = P.quickAmt(q); if (!(cost >= 1000)) return null;
+    return { cost: cost, name: P.buyName(q) };
+  }
+  function answerBuy(b) {
+    var P = window.__pm, r = P.evalBuy(b.cost); if (!r) return false;
+    var t = [];
+    if (r.ok) t.push(L('Yes, you can afford it. ', 'Sí, te da. ') + b.name + ' ' + L('costs', 'cuesta') + ' ' + money(b.cost) + '.');
+    else t.push(L('Not right now. ', 'Ahora no te da. ') + (r.withinRule ? L('It would leave ' + r.curName + ' short by ' + money(-r.endNow) + '.', 'Dejaría ' + r.curName + ' con ' + money(-r.endNow) + ' de falta.') : L('It is above the most you can approve today (' + money(r.maxPurchase) + ').', 'Pasa lo máximo que puedes aprobar hoy (' + money(r.maxPurchase) + ').')));
+    t.push(L('If you buy it today: ' + r.curName + ' ends with ' + sgn(r.endNow) + ', and you keep ' + sgn(r.todayNow) + ' today.', 'Si la compras hoy: ' + r.curName + ' cierra con ' + sgn(r.endNow) + ', y hoy te quedarían ' + sgn(r.todayNow) + '.'));
+    t.push(L('If you leave it for ' + r.nextName + ': ' + r.curName + ' stays at ' + sgn(r.endCur) + ' and ' + r.nextName + ' goes from ' + sgn(r.nextNet) + ' to ' + sgn(r.nextAfter) + '.', 'Si la dejas para ' + r.nextName + ': ' + r.curName + ' se queda en ' + sgn(r.endCur) + ' y ' + r.nextName + ' pasa de ' + sgn(r.nextNet) + ' a ' + sgn(r.nextAfter) + '.'));
+    if (r.limitLeft != null) t.push(L('Careful: your monthly spending limit only has ' + money(r.limitLeft) + ' left, so it would be blocked today.', 'Ojo: a tu límite de gasto del mes solo le quedan ' + money(r.limitLeft) + ', así que hoy se bloquearía.'));
+    t.push(L('What do you want to do?', '¿Qué quieres hacer?'));
+    pendingBuy = b;
+    say(t.join('\n\n'), 'bot', null, null, [
+      { label: r.ok ? L('Register it now', 'Registrarla ahora') : L('Register it anyway', 'Registrarla igual'), main: r.ok, fn: function () { doBuyNow(b); } },
+      { label: L('Leave it for ' + r.nextName, 'Dejarla para ' + r.nextName), main: !r.ok, fn: function () { doBuyLater(b, r); } },
+      { label: L('No', 'No'), fn: function () { doBuyNo(); } }
+    ]);
+    return true;
+  }
+  function doBuyNow(b) { pendingBuy = null; if (window.__pm.buyNow(b.name, b.cost)) say(L('Done. I registered ' + b.name + ' for ' + money(b.cost) + ' as spending. Your balances update now.', 'Listo. Registré ' + b.name + ' por ' + money(b.cost) + ' como gasto. Tus balances se actualizan ahora.'), 'bot'); else say(L('I did not register it: your monthly spending limit does not allow it.', 'No la registré: tu límite de gasto del mes no lo permite.'), 'bot'); }
+  function doBuyLater(b, r) { pendingBuy = null; window.__pm.buyLater(b.name, b.cost); say(L('Done. I added ' + b.name + ' (' + money(b.cost) + ') to ' + r.nextName + '. You can see it in the Months tab.', 'Listo. Anoté ' + b.name + ' (' + money(b.cost) + ') en ' + r.nextName + '. La ves en la pestaña Meses.'), 'bot'); }
+  function doBuyNo() { pendingBuy = null; say(L('OK, I did not register anything.', 'Listo, no registré nada.'), 'bot'); }
+  function buyReply(q) {
+    var n = norm(q).trim(); if (!pendingBuy) return false;
+    var b = pendingBuy, r = window.__pm.evalBuy(b.cost);
+    if (/^(no|nop|nope|cancela|cancelar|cancel|mejor no)(\s|$)/.test(n)) { doBuyNo(); return true; }
+    if (/(proximo mes|mes que viene|mes siguiente|despues|luego|later|next month|dejala|dejarla)/.test(n) && r) { doBuyLater(b, r); return true; }
+    if (/^(si|sii|yes|claro|dale|ok|okay|registr|ahora|ya|now|hazlo|listo)(\s|$)/.test(n)) { doBuyNow(b); return true; }
+    return false;
   }
   function ask(q) {
     q = (q || '').trim(); if (!q) return;
     say(q, 'me'); input.value = '';
+    if (buyReply(q)) return;
+    var bi = buyIntent(q); if (bi && answerBuy(bi)) { renderChips(); return; }
     var r = find(q);
     if (!r) { say(L('I did not find that in the guide. Try with other words, like "income", "budget", "purchase", "debt", "save" or "password". Or tap one of the questions below.', 'No encontré eso en la guía. Prueba con otras palabras, como "ingreso", "presupuesto", "compra", "deuda", "ahorrar" o "clave". O toca una de las preguntas de abajo.'), 'bot'); renderChips(); return; }
     var e = r.e, txt = L(e.en, e.es), d = e.data ? dataAnswer(e.data) : '';
@@ -151,6 +190,8 @@
       '.hp-t{padding:9px 12px;border-radius:12px;font-size:14px;line-height:1.45;white-space:pre-wrap}',
       '.hp-m.bot .hp-t{background:var(--field,#f4eeea);border:1px solid var(--line,#ddd)}.hp-m.me .hp-t{background:var(--accent,#C4492A);color:var(--accent-ink,#fff)}',
       '.hp-go{align-self:flex-start;background:none;border:1px solid var(--accent,#C4492A);color:var(--accent,#C4492A);border-radius:8px;padding:6px 10px;font-weight:600;cursor:pointer;font-size:13px}',
+      '.hp-acts{display:flex;flex-wrap:wrap;gap:6px}.hp-go.main{background:var(--accent,#C4492A);color:var(--accent-ink,#fff)}.hp-go:disabled{opacity:.5;cursor:default}',
+      '.hp-mic{min-width:44px;background:var(--field,#f4eeea);border:1px solid var(--line,#ddd);border-radius:8px;font-size:20px;cursor:pointer;color:var(--ink,#222)}.hp-mic[aria-pressed=true]{background:#c0392b;color:#fff;animation:hpp 1s infinite}@keyframes hpp{50%{opacity:.6}}',
       '.hp-chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 8px}',
       '.hp-chip{background:var(--field,#f4eeea);border:1px solid var(--line,#ddd);color:var(--ink,#222);border-radius:999px;padding:6px 10px;font-size:12.5px;cursor:pointer}',
       '.hp-form{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line,#ddd)}',
@@ -170,10 +211,27 @@
     chipsBox = el('div', 'hp-chips');
     var form = el('form', 'hp-form'); input = el('input', 'hp-in'); input.type = 'text'; input.maxLength = 200;
     var send = el('button', 'hp-send'); send.type = 'submit';
-    form.append(input, send); panel.append(head, msgs, chipsBox, form); document.body.append(btn, panel);
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition, mic = null;
+    if (SR) {
+      mic = el('button', 'hp-mic', '🎙'); mic.type = 'button'; mic.setAttribute('aria-pressed', 'false');
+      var rec = null, finalT = '';
+      mic.addEventListener('click', function () {
+        if (mic.getAttribute('aria-pressed') === 'true') { try { rec.stop(); } catch (e) { } return; }
+        try {
+          rec = new SR(); rec.lang = lang() === 'es' ? 'es-CO' : 'en-US'; rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false; finalT = '';
+          rec.onstart = function () { mic.setAttribute('aria-pressed', 'true'); input.placeholder = L('Listening…', 'Escuchando…'); };
+          rec.onresult = function (e) { var t = ''; for (var i = 0; i < e.results.length; i++) { t += e.results[i][0].transcript; if (e.results[i].isFinal) finalT = t; } input.value = t; };
+          rec.onend = function () { mic.setAttribute('aria-pressed', 'false'); labels(); var t = (finalT || input.value || '').trim(); if (t) ask(t); };
+          rec.onerror = function (e) { mic.setAttribute('aria-pressed', 'false'); labels(); if (e && (e.error === 'not-allowed' || e.error === 'service-not-allowed')) say(L('The microphone is blocked. Allow it in your browser settings for this site and try again.', 'El micrófono está bloqueado. Permítelo en los ajustes del navegador para este sitio y vuelve a intentar.'), 'bot'); else if (e && e.error === 'no-speech') say(L('I did not hear anything. Tap the microphone and speak.', 'No escuché nada. Toca el micrófono y habla.'), 'bot'); };
+          rec.start();
+        } catch (e) { mic.setAttribute('aria-pressed', 'false'); }
+      });
+    }
+    if (mic) form.append(input, mic, send); else form.append(input, send);
+    form.setAttribute('data-x', '1'); panel.append(head, msgs, chipsBox, form); document.body.append(btn, panel);
     function labels() {
       var t = L('Help', 'Ayuda'); title.textContent = t; btn.setAttribute('aria-label', t); panel.setAttribute('aria-label', t); x.setAttribute('aria-label', L('Close', 'Cerrar'));
-      input.placeholder = L('Ask how to use ' + BRAND + '…', 'Pregunta cómo usar ' + BRAND + '…'); input.setAttribute('aria-label', input.placeholder); send.textContent = L('Ask', 'Preguntar');
+      input.placeholder = L('Ask how to use ' + BRAND + '…', 'Pregunta cómo usar ' + BRAND + '…'); input.setAttribute('aria-label', input.placeholder); send.textContent = L('Ask', 'Preguntar'); if (mic) mic.setAttribute('aria-label', L('Speak', 'Hablar'));
     }
     labels(); new MutationObserver(function () { labels(); if (open) renderChips(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
     btn.addEventListener('click', function () { toggle(); }); x.addEventListener('click', function () { toggle(false); });

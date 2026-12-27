@@ -362,7 +362,7 @@
     if (planOpen || !state.calc || !state.cfg) return; planOpen = true;
     var c = state.calc, cfg = state.cfg, nk = nextKeyOf(), mname = monthLong(nk).split(' ')[0];
     var after = (function () { var pp = nk.split('-'), y = +pp[0], mo = +pp[1] + 1; if (mo > 12) { mo = 1; y++; } return y + '-' + String(mo).padStart(2, '0'); })(), aname = monthLong(after).split(' ')[0];
-    var pj = BL.project(c, Date.now(), !!(cfg.cashBase) || state.log.size > 0, cfg.emergPct == null ? 0.5 : cfg.emergPct, cfg.contPct), m = pj.months[1];
+    var pj = BL.project(c, Date.now(), !!(cfg.cashBase) || state.log.size > 0, cfg.emergPct == null ? 0.5 : cfg.emergPct, cfg.contPct), m = pj.months[1], cname = monthLong(pj.months[0].key).split(' ')[0];
     var itemsAll = Array.from(state.items.values()).filter(function (it) { return c.rows[it.id] && c.rows[it.id].cop > 0; }).sort(function (a, b) { return c.rows[b.id].cop - c.rows[a.id].cop; });
     var cut0 = {}, lineCut = {}; itemsAll.forEach(function (it) { cut0[it.id] = c.rows[it.id].cut || 0; lineCut[it.id] = cut0[it.id]; });
     var decRows = []; c.decs.forEach(function (x) { if (x.d.status === 'bought' || x.d.outcome === 'drop' || x.d.type === 'monthly') return; if ((x.d.month || '') === nk) decRows.push({ x: x, st: 'keep' }); });
@@ -386,8 +386,12 @@
     function buildOpts() {
       var defs = [[1, L('Option 1 · Recommended', 'Opción 1 · Recomendada'), L('A few cuts, and move what is not urgent to ' + aname + '.', 'Algunos recortes, y mover a ' + aname + ' lo que no es urgente.')], [2, L('Option 2', 'Opción 2'), L('No cuts: only move purchases to ' + aname + '.', 'Sin recortes: solo mover compras a ' + aname + '.')], [3, L('Option 3', 'Opción 3'), L('No moves: only cut spending.', 'Sin mover compras: solo recortar gastos.')]];
       optBox.replaceChildren.apply(optBox, defs.map(function (d) {
-        var pz = mkPreset(d[0]), ok = pz.net >= 0, b = h('button', { class: 'btn sec', type: 'button', style: 'text-align:left;display:block;width:100%' }, h('b', { text: d[1] }), h('div', { class: 'small', text: d[2] }), h('div', { class: 'small ' + (ok ? 'pos' : 'neg'), text: cap(mname) + ': ' + fmtNet(pz.net) }));
-        b.addEventListener('click', function () { load(pz); }); return b;
+        var pz = mkPreset(d[0]), ok = pz.net >= 0, ch = [];
+        itemsAll.forEach(function (it) { if (Math.abs(pz.L[it.id] - cut0[it.id]) > 0.0001) ch.push(L('Cut ', 'Recortar ') + nm(it.name) + ' ' + Math.round(cut0[it.id] * 100) + '% → ' + Math.round(pz.L[it.id] * 100) + '%  (−' + fmt(c.rows[it.id].cop * (pz.L[it.id] - cut0[it.id])) + ' ' + L('a month', 'al mes') + ')'); });
+        decRows.forEach(function (r) { if (pz.D[r.x.d.id] === 'move') ch.push(L('Move ', 'Mover ') + nm(r.x.d.name) + L(' to ' + aname, ' a ' + aname) + '  (' + fmt(r.x.cop) + ')'); });
+        var list = h('div', { class: 'small', style: 'margin:6px 0;padding-left:2px' }, ch.length ? ch.slice(0, 8).map(function (t) { return h('div', { text: '• ' + t }); }).concat(ch.length > 8 ? [h('div', { class: 'muted', text: L('and ' + (ch.length - 8) + ' more…', 'y ' + (ch.length - 8) + ' más…') })] : []) : [h('div', { class: 'muted', text: L('No changes needed.', 'No hace falta cambiar nada.') })]);
+        var b = h('button', { class: 'btn sec', type: 'button', style: 'text-align:left;display:block;width:100%' }, h('b', { text: d[1] }), h('div', { class: 'small', text: d[2] }), list, h('div', { class: 'small ' + (ok ? 'pos' : 'neg'), text: cap(mname) + ': ' + fmtNet(pz.net) }), h('div', { class: 'small', style: 'margin-top:4px;font-weight:700', text: L('Choose this option →', 'Elegir esta opción →') }));
+        b.addEventListener('click', function () { load(pz); det.open = true; }); return b;
       }));
     }
     function draw() {
@@ -425,8 +429,9 @@
     var extraList = h('div', { class: 'calc' });
     var det = h('details', { style: 'margin-top:6px' }, h('summary', { style: 'cursor:pointer;font-weight:600', text: L('See and edit every cost of ' + mname, 'Ver y editar todos los gastos de ' + mname) }), edBox);
     var card = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true', style: 'max-height:92vh;overflow:auto' },
-      h('h2', { text: '🗓️ ' + L('Let us prepare ' + mname, 'Preparemos ' + mname) }),
+      h('h2', { text: '🗓️ ' + (m.netPlan < 0 ? L(cap(mname) + ' does not add up yet', cap(mname) + ' todavía no cuadra') : L('Let us prepare ' + mname, 'Preparemos ' + mname)) }),
       h('p', { class: 'muted small', style: 'margin:0', text: L('Besides the fixed costs, what extra expenses do you have in ' + mname + '? Add them, then pick an option to make the month add up, or edit it yourself.', 'Aparte de los costos fijos, ¿qué gastos extra tienes en ' + mname + '? Agrégalos, y luego elige una opción para que el mes cuadre, o edítalo tú.') }),
+      h('p', { class: 'small', style: 'margin:8px 0 0' }, h('b', { text: cap(cname) + ': ' }), cname === mname ? '' : (c.real >= 0 ? L('going well, it closes with ' + fmt(c.real) + '.', 'va bien, cierra con ' + fmt(c.real) + '.') : L('short ' + fmt(-c.real) + '.', 'faltan ' + fmt(-c.real) + '.')), h('span', { class: 'muted', text: L(' This window is about ' + mname + ', the next month.', ' Esta ventana es sobre ' + mname + ', el mes que viene.') })),
       resBox,
       h('div', { class: 'row', style: 'margin-top:10px' }, h('label', { class: 'f' }, L('Extra expense', 'Gasto extra'), nameIn), h('label', { class: 'f' }, L('Amount (COP)', 'Monto (COP)'), amtIn)), h('div', { style: 'margin:8px 0' }, addB), extraList,
       h('h3', { class: 'fc-h', text: L('Options to make it add up', 'Opciones para que cuadre') }), optBox, det,
@@ -447,10 +452,35 @@
     laterB.addEventListener('click', function () { try { sessionStorage.setItem('pm_plan_later', nk); } catch (e) { } close(); });
     document.addEventListener('keydown', onK, true); document.body.append(bg); buildEd(); draw(); nameIn.focus();
   }
+  /* ---------- Helper bot: "can I afford it?" ---------- */
+  function todayBalNow() {
+    var c = state.calc, cfg = state.cfg, incDay = Math.round(cfg.incomeDay || 0), dueRaw = 0;
+    if (incDay > 0) { state.items.forEach(function (it) { var rw = c.rows[it.id]; if (!rw || !(rw.left > 0.5)) return; if (!it.dueDay || it.dueDay < incDay) dueRaw += rw.left; }); } else dueRaw = cfg.dueBefore || 0;
+    return c.cash - (cfg.reserve || 0) - Math.min(dueRaw, c.billsDue);
+  }
+  function quickAmt(text) { var m = String(text).match(/(\d[\d.,]*)\s*(k|mil|m|millones|millon|mm)?(?![a-záéíóúñ])/i); if (!m) return 0; var v = BL.parseAmt(m[1] + (m[2] || '')); return v && !isNaN(v) ? v : 0; }
+  function buyName(text) {
+    var n = ' ' + String(text).toLowerCase() + ' ', m = n.match(/\s(?:unos|unas|una|un|el|la|los|las|some|an|a|the)\s+([a-záéíóúñ]+(?:\s+(?!que\b|por\b|cuest|vale|de\b|for\b|that\b|cost|at\b|y\b|and\b|me\b)[a-záéíóúñ]+){0,2})/);
+    var t = m ? m[1].trim() : ''; return t ? t.charAt(0).toUpperCase() + t.slice(1) : L('Purchase', 'Compra');
+  }
+  function evalBuy(cost) {
+    var c = state.calc, cfg = state.cfg; if (!c || !cfg || !(cost > 0)) return null;
+    var pj = BL.project(c, Date.now(), !!(cfg.cashBase) || state.log.size > 0, cfg.emergPct == null ? 0.5 : cfg.emergPct, cfg.contPct), m1 = pj.months[1], today = todayBalNow(), maxP = Math.max(0, c.maxPurchase || 0), li = limitInfo();
+    return { cost: cost, ok: cost <= maxP && c.real - cost >= 0, withinRule: cost <= maxP, maxPurchase: maxP, endCur: c.real, endNow: c.real - cost, today: today, todayNow: today - cost, nextNet: m1.netPlan, nextAfter: m1.netPlan - cost, nextName: monthLong(m1.key).split(' ')[0], curName: monthLong(pj.months[0].key).split(' ')[0], limitLeft: li && li.block && cost > li.left + 0.5 ? Math.max(0, li.left) : null };
+  }
+  function buyNow(name, cost) {
+    if (!limitGate(cost)) return false;
+    save('log/' + newId('e'), { at: Date.now(), kind: 'spend', amount: cost, cur: 'COP', cop: cost, note: name, itemId: '', decId: '' }, 'set'); limitAfter(cost); return true;
+  }
+  function buyLater(name, cost) {
+    save('decisions/' + newId('d'), { name: { en: name, es: name }, cost: cost, cur: 'COP', type: 'one', status: 'plan', month: nextKeyOf(), outcome: 'go', kind: 'extra', boughtAt: 0 }, 'set'); return true;
+  }
   function maybeAskNext() {
     if (planOpen || !state.calc || !state.cfg || !state.items.size || !isAdult()) return;
     var nk = nextKeyOf(); if (state.cfg.planAsked === nk) return;
     if (new Date().getDate() < 15) return;
+    var pjA = BL.project(state.calc, Date.now(), !!(state.cfg.cashBase) || state.log.size > 0, state.cfg.emergPct == null ? 0.5 : state.cfg.emergPct, state.cfg.contPct);
+    if (!(pjA.months[1].netPlan < 0)) return;
     try { if (sessionStorage.getItem('pm_plan_later') === nk) return; } catch (e) { }
     if (document.querySelector('.modal-bg')) return;
     openNextPlan();
@@ -1977,6 +2007,7 @@
     var decs = Array.from(state.decs.values()).sort(function (a, b) { return (a.boughtAt || 0) - (b.boughtAt || 0) || a.id.localeCompare(b.id); });
     state.calc = BL.compute(state.cfg, items, decs, Array.from(state.log.values()), Date.now());
     window.__helpState = state;
+    window.__pm = { quickAmt: quickAmt, buyName: buyName, evalBuy: evalBuy, buyNow: buyNow, buyLater: buyLater };
     if (!built) buildAll();
     Object.keys(views).forEach(function (k) { views[k].sync(); });
     syncUI();
