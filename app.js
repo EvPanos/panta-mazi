@@ -1338,6 +1338,10 @@
             h('div', { class: 'big' }, fmt(c.maxPurchase), h('span', { class: 'unit', text: 'COP' })),
             h('div', { class: 'status-line' }, h('span', { class: 'chip ' + (c.maxPurchase > 0 ? 'good' : 'bad'), text: c.maxPurchase > 0 ? L('Passes the rule', 'Pasa la regla') : L('No new purchases', 'Sin compras nuevas') }),
               h('span', { class: 'muted small', text: L('Rule: keep at least ' + mult + '× the cost.', 'Regla: quedar con al menos ' + mult + '× el costo.') })),
+            (c.real >= 0 ? h('div', { style: 'margin:10px 0 0' },
+              h('div', { class: 'crow' }, h('span', { text: L('Today you can buy up to (' + (mult === 2 ? 'half' : '1/' + mult) + ' of today\'s balance)', 'Hoy puedes comprar hasta (la ' + (mult === 2 ? 'mitad' : '1/' + mult) + ' de tu balance de hoy)') }), h('span', { class: 'mono', text: fmt(c.maxToday) })),
+              h('div', { class: 'crow' }, h('span', { text: L('Up to month-end, in total', 'Hasta fin de mes, en total') }), h('span', { class: 'mono', text: fmt(c.maxMonth) })),
+              h('p', { class: 'muted small', style: 'margin:6px 0 0', text: L('The big number is the smaller of the two: you cannot spend today what only arrives later in the month.', 'El número grande es el menor de los dos: hoy no puedes gastar lo que llega más adelante en el mes.') })) : null),
             (c.real < 0 ? h('p', { class: 'muted small', style: 'margin:8px 0 0', text: L('This month is in the red, so no new purchases yet.', 'Este mes está en rojo, así que todavía no se aprueban compras nuevas.') }) : null), h('p', { style: 'margin:10px 0 0' }, h('a', { href: '#decide', class: 'link', text: L('Check a purchase →', 'Revisar una compra →') })))));
         // prediction for next month
         (function () {
@@ -2114,6 +2118,8 @@
     unassignedRaw(state.calc, logArr).forEach(function (e) { var g = guessLink(e); if (g) { amap[e.id] = g; any = true; } });
     state.auto = amap;
     if (any) { logArr = logArr.map(function (e) { return amap[e.id] ? Object.assign({}, e, amap[e.id]) : e; }); state.calc = BL.compute(state.cfg, items, decs, logArr, Date.now()); }
+    // the biggest purchase cannot be more than the money available today, nor more than the month-end rule allows
+    state.calc.maxMonth = state.calc.maxPurchase; state.calc.maxToday = Math.max(0, todayBalNow()) / (state.calc.mult || 2); state.calc.maxPurchase = Math.min(state.calc.maxMonth, state.calc.maxToday);
     window.__helpState = state;
     window.__pm = { guessLink: guessLink, parseQuick: parseQuick, quickAmt: quickAmt, buyName: buyName, evalBuy: evalBuy, buyNow: buyNow, buyLater: buyLater };
     if (!built) buildAll();
