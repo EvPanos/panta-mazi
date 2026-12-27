@@ -103,7 +103,9 @@
     // each logged bill is subtracted from its own budget line; bills logged without a line are subtracted from the total
     var since = remActive ? Math.max(ms, cfg.restAt || 0) : ms, paidBy = {}, unmatched = 0, leftSum = 0, paidLines = 0, openLines = 0;
     log.forEach(function (e) {
-      if (e.kind !== 'bill' || e.at < since) return;
+      if (e.at < since) return;
+      /* a bill, or spending logged against a budget line (food, gifts…), is subtracted from that line; spending with no line is not */
+      if (e.kind !== 'bill' && !(e.kind === 'spend' && e.itemId && !e.decId)) return;
       if (e.itemId && rows[e.itemId]) paidBy[e.itemId] = (paidBy[e.itemId] || 0) + e.cop; else unmatched += e.cop;
     });
     items.forEach(function (it) {

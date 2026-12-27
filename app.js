@@ -684,11 +684,12 @@
       var kd = did && kind.value === 'bill' ? 'spend' : kind.value;
       if (kind.value === 'bill' && !iid && !did && note.value.trim()) { var mt = parseQuick(note.value); if (mt.item) iid = mt.item; else toast(L('No budget line chosen: it is subtracted from the total. Tap ✎ on the entry to pick the line.', 'Sin línea elegida: se resta del total. Toca ✎ en el registro para elegir la línea.')); }
       if (kd === 'spend' && !did && !limitGate(v * f)) return;
+      if (kd === 'spend' && !did && !iid) toast(L('Saved as other spending. If it belongs to a budget line (groceries, gifts…), tap ✎ and pick the line so it is not counted twice.', 'Guardado como otro gasto. Si es de una línea del presupuesto (mercado, regalos…), toca ✎ y elige la línea para que no se cuente dos veces.'), 7000);
       save('log/' + newId('e'), { at: at, kind: kd, amount: v, cur: cur.value, cop: v * f, note: note.value.trim(), itemId: iid, decId: did }, 'set');
       if (kd === 'spend' && !did) limitAfter(v * f);
       var dx = did && c.decs.filter(function (z) { return z.d.id === did; })[0];
       if (dx) { var dl0 = Math.max(0, dx.cop - v * f); toast(dl0 <= 0.5 ? L('✓ Paid: ', '✓ Pagada: ') + nm(dx.d.name) : nm(dx.d.name) + L(': still to pay ', ': falta por pagar ') + fmt(dl0)); }
-      if (kind.value === 'bill' && iid && state.items.get(iid)) {
+      if ((kind.value === 'bill' || kd === 'spend') && iid && state.items.get(iid)) {
         var rw0 = c.rows[iid], left0 = rw0 ? Math.max(0, rw0.left - v * f) : 0, nm0 = nm(state.items.get(iid).name);
         toast(left0 <= 0.5 ? L('✓ Paid: ', '✓ Pagada: ') + nm0 : nm0 + L(': still to pay ', ': falta por pagar ') + fmt(left0));
       }
@@ -718,7 +719,7 @@
         h('div', { class: 'row' }, h('label', { class: 'f', for: 'e-amt' }, L('Amount', 'Monto'), eAmt, hint), h('label', { class: 'f', for: 'e-cur' }, L('Currency', 'Moneda'), eCur)),
         h('label', { class: 'f', for: 'e-date' }, L('Date', 'Fecha'), eDate),
         h('label', { class: 'f', for: 'e-note' }, L('Note', 'Nota'), eNote),
-        h('label', { class: 'f', for: 'e-item' }, L('Budget line (for bills)', 'Línea del presupuesto (para cuentas)'), eItem),
+        h('label', { class: 'f', for: 'e-item' }, L('Budget line (bills, or spending that belongs to a line)', 'Línea del presupuesto (cuentas, o un gasto que es de una línea)'), eItem),
         h('label', { class: 'f', for: 'e-dec' }, L('Or: planned purchase this pays', 'O: compra planeada que paga'), eDec),
         h('div', { class: 'acts' }, closeB, saveB));
       var bg = h('div', { class: 'modal-bg' }, card), prev = document.activeElement;
@@ -750,7 +751,7 @@
           h('label', { class: 'f', for: 'l-kind' }, L('Type', 'Tipo'), kind), h('label', { class: 'f', for: 'l-amt' }, L('Amount', 'Monto'), amt, amtHint), h('label', { class: 'f', for: 'l-cur' }, L('Currency', 'Moneda'), cur),
           h('label', { class: 'f', for: 'l-date' }, L('Date', 'Fecha'), date)),
         h('div', { class: 'row', style: 'margin-top:12px' },
-          h('label', { class: 'f', for: 'l-note' }, L('Note', 'Nota'), note), h('label', { class: 'f', for: 'l-item' }, L('Budget line (for bills)', 'Línea del presupuesto (para cuentas)'), item)),
+          h('label', { class: 'f', for: 'l-note' }, L('Note', 'Nota'), note), h('label', { class: 'f', for: 'l-item' }, L('Budget line (bills, or spending that belongs to a line)', 'Línea del presupuesto (cuentas, o un gasto que es de una línea)'), item)),
         h('div', { class: 'row', style: 'margin-top:12px' }, h('label', { class: 'f', for: 'l-dec' }, L('Or: planned purchase this pays (sofa, watch…)', 'O: compra planeada que paga (sofá, reloj…)'), decSel)),
         h('div', { style: 'margin-top:12px' }, limBox, saveBtn)),
       h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', { text: L('Since you last set the cash', 'Desde que fijaste el efectivo') }), strip),
