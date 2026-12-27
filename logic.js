@@ -181,7 +181,7 @@
       var pk = c.reserve || 0;
       var netNow = sel.income - costNow - p.one - p.mon - contNow - pk, netPlan = sel.income - costPlan - p.one - p.mon - cont - pk;
       cashNow += netNow; cashPlan += netPlan; if (netPlan > 0) emerg += netPlan * emergPct;
-      months.push({ pocket: pk, pocketBal: (c.pocket || 0) + pk * i, key: key, label: d, income: sel.income, cost: costNow, costPlan: costPlan, one: p.one, mon: p.mon, cont: cont, season: p.season, seasonNames: p.seasonNames, other: p.other, otherNames: p.otherNames, names: p.names, netNow: netNow, netPlan: netPlan, cashNow: cashNow, cashPlan: cashPlan, emerg: emerg });
+      months.push({ pocket: pk, pocketBal: (c.pocket || 0) + pk * i, key: key, label: d, income: sel.income, cost: costNow, costPlan: costPlan, one: p.one, mon: p.mon, cont: cont, season: p.season, seasonNames: p.seasonNames, other: p.other, otherNames: p.otherNames, names: p.names, netNow: netNow, netPlan: netPlan, carry: (i === 1 && hasCash) ? Math.max(0, start) : 0, netAvail: netPlan + ((i === 1 && hasCash) ? Math.max(0, start) : 0), cashNow: cashNow, cashPlan: cashPlan, emerg: emerg });
     }
     var quarters = [0, 1, 2, 3].map(function (q) {
       var ms = months.slice(1 + q * 3, 4 + q * 3), sum = function (k) { return ms.reduce(function (a, m) { return a + m[k]; }, 0); };
@@ -215,16 +215,16 @@
   function forecast(c, items, pj, o) {
     o = o || {};
     var mult = o.mult || c.mult || 2, m = pj.months[1], m2 = pj.months[2], m3 = pj.months[3];
-    var lumps = m.one + m.mon, need = lumps + m.cont + (m.pocket || 0), short = Math.max(0, -m.netPlan);
-    var lowInc = c.scenarios.reduce(function (a, s) { return Math.min(a, s.income); }, Infinity), worst = m.netPlan - (m.income - lowInc);
+    var lumps = m.one + m.mon, need = lumps + m.cont + (m.pocket || 0), short = Math.max(0, -m.netAvail);
+    var lowInc = c.scenarios.reduce(function (a, s) { return Math.min(a, s.income); }, Infinity), worst = m.netAvail - (m.income - lowInc);
     var cuts = [], remain = 0;
     if (short > 0 && m.income > 0) {
-      var pl = proposePlan(c, items, need / m.income);
+      var pl = proposePlan(c, items, (need - m.carry) / m.income);
       cuts = pl.rows.filter(function (x) { return x.changed; }).map(function (x) { return { it: x.it, extra: x.cop * (x.cut1 - x.cut0), cut: x.cut1 }; }).sort(function (a, b) { return b.extra - a.extra; });
       remain = pl.shortfall;
     }
     var later = m.otherNames.filter(function (x) { return x.cop > 0 && (x.d.outcome || 'pending') === 'pending' && m.cashPlan < mult * x.cop; });
-    var tone = (m.netPlan < 0 || m.cashPlan < 0) ? 'bad' : (worst < 0 ? 'warn' : 'good');
+    var tone = (m.netAvail < 0 || m.cashPlan < 0) ? 'bad' : (worst < 0 ? 'warn' : 'good');
     return { m: m, m2: m2, m3: m3, lumps: lumps, need: need, short: short, worst: worst, lowInc: lowInc, cuts: cuts, remain: remain, later: later, tone: tone, emerg: m.netPlan > 0 ? m.netPlan * (o.emergPct == null ? 0.5 : o.emergPct) : 0 };
   }
 

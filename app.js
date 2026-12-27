@@ -371,11 +371,11 @@
     var nameIn = h('input', { type: 'text', placeholder: L('e.g. Isa birthday gift', 'p. ej. regalo de cumpleaños de Isa') }), amtIn = h('input', { type: 'text', inputmode: 'decimal', class: 'num', placeholder: L('Amount, e.g. 300k', 'Monto, p. ej. 300k') });
     var addB = h('button', { class: 'btn sec small', type: 'button', text: '+ ' + L('Add', 'Agregar') });
     var applyB = h('button', { class: 'btn', type: 'button', text: L('Apply and finish', 'Aplicar y terminar') }), doneB = h('button', { class: 'ghost', type: 'button', text: L('Done, no changes', 'Listo, sin cambios') }), laterB = h('button', { class: 'ghost', type: 'button', text: L('Remind me later', 'Recordármelo después') });
-    function netOf(L1, D1) { var n = m.netPlan - addedSum; itemsAll.forEach(function (it) { n += c.rows[it.id].cop * (L1[it.id] - cut0[it.id]); }); decRows.forEach(function (r) { if (D1[r.x.d.id] !== 'keep') n += r.x.cop; }); return n; }
+    function netOf(L1, D1) { var n = m.netAvail - addedSum; itemsAll.forEach(function (it) { n += c.rows[it.id].cop * (L1[it.id] - cut0[it.id]); }); decRows.forEach(function (r) { if (D1[r.x.d.id] !== 'keep') n += r.x.cop; }); return n; }
     function curState() { var D = {}; decRows.forEach(function (r) { D[r.x.d.id] = r.st; }); return D; }
     function mkPreset(kind) {
       var L1 = {}, D1 = {}; itemsAll.forEach(function (it) { L1[it.id] = cut0[it.id]; }); decRows.forEach(function (r) { D1[r.x.d.id] = 'keep'; });
-      var need = m.one + m.mon + m.cont + (m.pocket || 0) + addedSum;
+      var need = m.one + m.mon + m.cont + (m.pocket || 0) + addedSum - m.carry;
       if (kind !== 2 && m.income > 0) { var pr = BL.proposePlan(c, Array.from(state.items.values()), need / m.income); pr.rows.forEach(function (x) { if (x.changed && L1[x.id] != null) L1[x.id] = x.cut1; }); }
       var n = netOf(L1, D1);
       if (kind !== 3) decRows.filter(function (r) { return !(r.x.paid > 0); }).sort(function (a, b) { var pa = (a.x.d.outcome || 'pending') === 'pending' ? 0 : 1, pb = (b.x.d.outcome || 'pending') === 'pending' ? 0 : 1; return pa - pb || b.x.cop - a.x.cop; }).forEach(function (r) { if (n < 0) { D1[r.x.d.id] = 'move'; n += r.x.cop; } });
@@ -398,7 +398,7 @@
       var net = netOf(lineCut, curState()), ok = net >= 0;
       resBox.className = 'result ' + (ok ? 'good' : 'bad');
       resBox.replaceChildren(h('span', { class: 'chip ' + (ok ? 'good' : 'bad'), text: ok ? L('It adds up', 'Cuadra') : L('Short', 'Falta') }),
-        h('div', { class: 'msg', text: L(cap(mname) + ' would end ' + (ok ? 'with ' + fmt(net) + ' left over' : fmt(-net) + ' short') + '.', cap(mname) + ' cerraría ' + (ok ? 'con ' + fmt(net) + ' de sobra' : 'con ' + fmt(-net) + ' de falta') + '.') + ' ' + (decRows.some(function (r) { return r.st === 'move'; }) ? L(cap(aname) + ' would take what you move.', cap(aname) + ' recibiría lo que muevas.') : '') }));
+        h('div', { class: 'msg', text: L(cap(mname) + ' would end ' + (ok ? 'with ' + fmt(net) + ' left over' : fmt(-net) + ' short') + '.', cap(mname) + ' cerraría ' + (ok ? 'con ' + fmt(net) + ' de sobra' : 'con ' + fmt(-net) + ' de falta') + '.') + (m.carry > 0 ? L(' (counts ' + fmt(m.carry) + ' left over from ' + cname + ')', ' (cuenta los ' + fmt(m.carry) + ' que te sobran de ' + cname + ')') : '') + ' ' + (decRows.some(function (r) { return r.st === 'move'; }) ? L(cap(aname) + ' would take what you move.', cap(aname) + ' recibiría lo que muevas.') : '') }));
       applyB.disabled = !(itemsAll.some(function (it) { return Math.abs(lineCut[it.id] - cut0[it.id]) > 0.0001; }) || decRows.some(function (r) { return r.st !== 'keep'; }));
       buildOpts();
     }
@@ -429,7 +429,7 @@
     var extraList = h('div', { class: 'calc' });
     var det = h('details', { style: 'margin-top:6px' }, h('summary', { style: 'cursor:pointer;font-weight:600', text: L('See and edit every cost of ' + mname, 'Ver y editar todos los gastos de ' + mname) }), edBox);
     var card = h('div', { class: 'modal wide', role: 'dialog', 'aria-modal': 'true', style: 'max-height:92vh;overflow:auto' },
-      h('h2', { text: '🗓️ ' + (m.netPlan < 0 ? L(cap(mname) + ' does not add up yet', cap(mname) + ' todavía no cuadra') : L('Let us prepare ' + mname, 'Preparemos ' + mname)) }),
+      h('h2', { text: '🗓️ ' + (m.netAvail < 0 ? L(cap(mname) + ' does not add up yet', cap(mname) + ' todavía no cuadra') : L('Let us prepare ' + mname, 'Preparemos ' + mname)) }),
       h('p', { class: 'muted small', style: 'margin:0', text: L('Besides the fixed costs, what extra expenses do you have in ' + mname + '? Add them, then pick an option to make the month add up, or edit it yourself.', 'Aparte de los costos fijos, ¿qué gastos extra tienes en ' + mname + '? Agrégalos, y luego elige una opción para que el mes cuadre, o edítalo tú.') }),
       h('p', { class: 'small', style: 'margin:8px 0 0' }, h('b', { text: cap(cname) + ': ' }), cname === mname ? '' : (c.real >= 0 ? L('going well, it closes with ' + fmt(c.real) + '.', 'va bien, cierra con ' + fmt(c.real) + '.') : L('short ' + fmt(-c.real) + '.', 'faltan ' + fmt(-c.real) + '.')), h('span', { class: 'muted', text: L(' This window is about ' + mname + ', the next month.', ' Esta ventana es sobre ' + mname + ', el mes que viene.') })),
       resBox,
@@ -466,7 +466,7 @@
   function evalBuy(cost) {
     var c = state.calc, cfg = state.cfg; if (!c || !cfg || !(cost > 0)) return null;
     var pj = BL.project(c, Date.now(), !!(cfg.cashBase) || state.log.size > 0, cfg.emergPct == null ? 0.5 : cfg.emergPct, cfg.contPct), m1 = pj.months[1], today = todayBalNow(), maxP = Math.max(0, c.maxPurchase || 0), li = limitInfo();
-    return { cost: cost, ok: cost <= maxP && c.real - cost >= 0, withinRule: cost <= maxP, maxPurchase: maxP, endCur: c.real, endNow: c.real - cost, today: today, todayNow: today - cost, nextNet: m1.netPlan, nextAfter: m1.netPlan - cost, nextName: monthLong(m1.key).split(' ')[0], curName: monthLong(pj.months[0].key).split(' ')[0], limitLeft: li && li.block && cost > li.left + 0.5 ? Math.max(0, li.left) : null };
+    return { cost: cost, ok: cost <= maxP && c.real - cost >= 0, withinRule: cost <= maxP, maxPurchase: maxP, endCur: c.real, endNow: c.real - cost, today: today, todayNow: today - cost, nextNet: m1.netAvail, nextAfter: m1.netAvail - cost, nextName: monthLong(m1.key).split(' ')[0], curName: monthLong(pj.months[0].key).split(' ')[0], limitLeft: li && li.block && cost > li.left + 0.5 ? Math.max(0, li.left) : null };
   }
   function buyNow(name, cost) {
     if (!limitGate(cost)) return false;
@@ -480,7 +480,7 @@
     var nk = nextKeyOf(); if (state.cfg.planAsked === nk) return;
     if (new Date().getDate() < 15) return;
     var pjA = BL.project(state.calc, Date.now(), !!(state.cfg.cashBase) || state.log.size > 0, state.cfg.emergPct == null ? 0.5 : state.cfg.emergPct, state.cfg.contPct);
-    if (!(pjA.months[1].netPlan < 0)) return;
+    if (!(pjA.months[1].netAvail < 0)) return;
     try { if (sessionStorage.getItem('pm_plan_later') === nk) return; } catch (e) { }
     if (document.querySelector('.modal-bg')) return;
     openNextPlan();
@@ -1324,7 +1324,7 @@
             h('p', { class: 'muted small', style: 'margin:8px 0 0', text: balToday < 0 ? L('The money in hand today does not cover what is due before the income arrives: ' + fmt(-balToday) + ' short.', 'La plata de hoy no alcanza para lo que vence antes de que llegue el ingreso: faltan ' + fmt(-balToday) + '.') : L('You can use ' + fmt(balToday) + ' today.' + (incDay ? ' Bills due on day ' + incDay + ' or later are paid with the income still to arrive.' : ''), 'Hoy puedes usar ' + fmt(balToday) + '.' + (incDay ? ' Las cuentas con pago del día ' + incDay + ' en adelante se pagan con el ingreso que todavía llega.' : '')) }),
             (incDay > 0 && noDay > 0) ? h('p', { class: 'muted small', style: 'margin:6px 0 0', text: L(noDay + ' bill line(s) have no pay day, so they count as due before the income. Set the day on the Budget tab.', noDay + ' línea(s) sin día de pago cuentan como que vencen antes del ingreso. Pon el día en la pestaña Presupuesto.') }) : null,
             (incDay <= 0) ? h('p', { class: 'muted small', style: 'margin:6px 0 0', text: L('Set the day the income arrives on Setup, and a pay day on each Budget line, so Today is exact.', 'Pon en Ajustes el día en que llega el ingreso, y el día de pago en cada línea del Presupuesto, para que Hoy sea exacto.') }) : null,
-            (function () { var nx = BL.project(c, Date.now(), !!(cfg.cashBase) || state.log.size > 0, cfg.emergPct == null ? 0.5 : cfg.emergPct, cfg.contPct).months[1], nn = monthLong(nx.key).split(' ')[0]; return h('p', { class: 'small', style: 'margin:8px 0 0' }, h('b', { text: cap(nn) + ': ' }), h('span', { class: nx.netPlan < 0 ? 'neg' : '', text: nx.netPlan < 0 ? L('short ' + fmt(-nx.netPlan), 'faltan ' + fmt(-nx.netPlan)) : L('left over ' + fmt(nx.netPlan), 'sobran ' + fmt(nx.netPlan)) }), h('span', { class: 'muted', text: L(' with its costs, extras and savings. ', ' con sus costos, extras y ahorro. ') }), h('a', { href: '#months', class: 'link', text: L('See the months →', 'Ver los meses →') })); })(),
+            (function () { var nx = BL.project(c, Date.now(), !!(cfg.cashBase) || state.log.size > 0, cfg.emergPct == null ? 0.5 : cfg.emergPct, cfg.contPct).months[1], nn = monthLong(nx.key).split(' ')[0]; return h('p', { class: 'small', style: 'margin:8px 0 0' }, h('b', { text: cap(nn) + ': ' }), h('span', { class: nx.netAvail < 0 ? 'neg' : '', text: nx.netAvail < 0 ? L('short ' + fmt(-nx.netAvail), 'faltan ' + fmt(-nx.netAvail)) : L('left over ' + fmt(nx.netAvail), 'sobran ' + fmt(nx.netAvail)) }), h('span', { class: 'muted', text: L(' with its costs, extras and savings. ', ' con sus costos, extras y ahorro. ') }), h('a', { href: '#months', class: 'link', text: L('See the months →', 'Ver los meses →') })); })(),
             unassignedCard(),
             h('div', { class: 'calc' },
               [[L('TODAY', 'HOY'), 1, 3], [L('Money we have today (after what we already paid)', 'Dinero que tenemos hoy (ya descontado lo pagado)'), c.cash, 1], [L('Family savings this month (pocket so far: ' + fmt(c.pocket) + ')', 'Ahorro familiar de este mes (acumulado en el bolsillo: ' + fmt(c.pocket) + ')'), cfg.reserve || 0, -1], [L('Bills due before the income arrives', 'Cuentas que vencen antes de que llegue el ingreso'), dueEff, -1], [L('= Balance today', '= Balance de hoy'), balToday, 2], [L('FROM THE INCOME TO MONTH-END', 'DEL INGRESO A FIN DE MES'), 1, 3], [L('Money still to arrive this month', 'Plata que todavía llega este mes'), cfg.confirmed || 0, 1], [L('Bills still to pay this month', 'Cuentas que faltan por pagar este mes'), c.billsDue - dueEff, -1], [L('Seasonal and surprise costs this month', 'Gastos de temporada e imprevistos de este mes'), c.seasonNow, -1], [L('Purchases you approved this month', 'Compras que aprobaste este mes'), c.committed - c.seasonNow + c.bought, -1], [L('= Balance at month-end', '= Balance a fin de mes'), c.real, 2]].filter(function (r) { return r[1] || r[2] === 2; }).map(function (r) { return r[2] === 3 ? h('div', { class: 'crow', style: 'margin-top:8px' }, h('b', { class: 'muted small', text: r[0] })) : r[2] === 2 ? h('div', { class: 'crow tot' }, h('span', { text: r[0] }), h('span', { class: 'mono' + (r[1] < 0 ? ' neg' : ''), text: (r[1] < 0 ? '−' : '') + fmt(Math.abs(r[1])) })) : h('div', { class: 'crow' }, h('span', { text: r[0] }), h('span', { class: 'mono', text: (r[2] > 0 ? (r[0].indexOf('arrive') > -1 || r[0].indexOf('llega') > -1 ? '+' : '') : '−') + fmt(r[1]) })); })),
@@ -1347,13 +1347,14 @@
         (function () {
           var hasC = !!(cfg.cashBase) || state.log.size > 0, pctE = cfg.emergPct == null ? 0.5 : cfg.emergPct;
           var pjF = BL.project(c, Date.now(), hasC, pctE, cfg.contPct), f = BL.forecast(c, Array.from(state.items.values()), pjF, { emergPct: pctE, mult: mult });
-          var m = f.m, mn = monthName(m.label), mn2 = monthName(f.m2.label), mnx = monthName(new Date(m.label.getFullYear(), m.label.getMonth() + 1, 1)), net = m.netPlan;
+          var m = f.m, mn = monthName(m.label), mn2 = monthName(f.m2.label), mnx = monthName(new Date(m.label.getFullYear(), m.label.getMonth() + 1, 1)), net = m.netAvail;
           var tone = f.tone, lines = [], rows = [];
           var headTxt = net < 0 ? L(cap(mn) + ' does not add up yet: ' + fmt(-net) + ' short.', cap(mn) + ' todavía no cuadra: faltan ' + fmt(-net) + '.')
             : m.cashPlan < 0 ? L(cap(mn) + ' adds up, but you would end up using the reserve.', cap(mn) + ' cuadra, pero terminarías usando la reserva.')
               : tone === 'warn' ? L(cap(mn) + ' adds up, but it depends on the commissions.', cap(mn) + ' cuadra, pero depende de las comisiones.')
                 : L(cap(mn) + ' closes with ' + fmt(net) + ' to spare.', cap(mn) + ' cierra y sobran ' + fmt(net) + '.');
           rows.push([L('Money that comes in', 'Plata que entra'), m.income, 1]);
+          if (m.carry > 0) rows.push([L('Left over from the current month', 'Sobrante del mes actual'), m.carry, 1]);
           rows.push([L('Monthly costs, following the plan', 'Costos del mes, cumpliendo el plan'), m.costPlan, -1]);
           if (m.season > 0) rows.push([L('Seasonal costs: ', 'Gastos de temporada: ') + m.seasonNames.map(function (x) { return nm(x.d.name); }).join(', '), m.season, -1]);
           if (m.other + m.mon > 0) rows.push([L('Planned purchases and commitments', 'Compras y compromisos planeados'), m.other + m.mon, -1]);
@@ -1369,10 +1370,10 @@
           if (m.season > 0) lines.push(L('You already listed ' + fmt(m.season) + ' of seasonal costs for ' + mn + '. Start setting that money aside now.', 'Ya anotaste ' + fmt(m.season) + ' de gastos de temporada para ' + mn + '. Empieza a apartar esa plata desde ahora.'));
           else lines.push(L('No seasonal costs are listed for ' + mn + ' yet. Check the ideas on the Seasonal tab so nothing catches you by surprise.', 'Todavía no hay gastos de temporada para ' + mn + '. Mira las ideas en la pestaña Temporada para que nada te sorprenda.'));
           if (f.worst < 0 && net >= 0) lines.push(L('Careful: with no commissions (base pay only) ' + mn + ' would end at ' + fmt(f.worst) + '.', 'Ojo: si no hay comisiones (solo el sueldo base), ' + mn + ' quedaría en ' + fmt(f.worst) + '.'));
-          if (net > 0 && m.cashPlan >= 0) lines.push(L('If it goes as planned, put ' + fmt(f.emerg) + ' into the emergency account.', 'Si sale como está planeado, aparta ' + fmt(f.emerg) + ' para la cuenta de emergencias.'));
+          if (net > 0 && f.emerg > 0 && m.cashPlan >= 0) lines.push(L('If it goes as planned, put ' + fmt(f.emerg) + ' into the emergency account.', 'Si sale como está planeado, aparta ' + fmt(f.emerg) + ' para la cuenta de emergencias.'));
           if (!(cfg.confirmed > 0) && !(cfg.cashBase || 0)) lines.push(L('Type your cash and confirmed income on Setup so this forecast uses real numbers.', 'Escribe tu efectivo y tu ingreso confirmado en Ajustes para que esta predicción use números reales.'));
           var mini = h('div', { class: 'fc-mini' }, [f.m, f.m2, f.m3].map(function (x, i) {
-            return h('div', { class: 'fc-m' }, h('b', { text: cap(monthName(x.label)) }), h('span', { class: 'mono ' + (x.netPlan < 0 ? 'neg' : 'pos'), text: (x.netPlan > 0 ? '+' : '') + fmt(x.netPlan) }), h('small', { class: 'muted', text: L('cash at the end ', 'efectivo al final ') + fmt(x.cashPlan) }));
+            return h('div', { class: 'fc-m' }, h('b', { text: cap(monthName(x.label)) }), h('span', { class: 'mono ' + ((x.netAvail == null ? x.netPlan : x.netAvail) < 0 ? 'neg' : 'pos'), text: ((x.netAvail == null ? x.netPlan : x.netAvail) > 0 ? '+' : '') + fmt(x.netAvail == null ? x.netPlan : x.netAvail) }), h('small', { class: 'muted', text: L('cash at the end ', 'efectivo al final ') + fmt(x.cashPlan) }));
           }));
           function openFix() {
             var nk = '';
@@ -1832,12 +1833,21 @@
     mode = mode || 'in'; authMode = mode; noAccess = false;
     var email = h('input', { type: 'email', id: 'a-email', autocomplete: 'email' }), pass = h('input', { type: 'password', id: 'a-pass', autocomplete: mode === 'in' ? 'current-password' : 'new-password' }), nameI = h('input', { type: 'text', id: 'a-name', autocomplete: 'name' });
     var msg = h('p', { class: 'auth-msg', role: 'alert' }), go = h('button', { class: 'btn', type: 'submit', text: mode === 'in' ? L('Sign in', 'Ingresar') : L('Create account', 'Crear cuenta') });
+    function doReset() {
+      var e = email.value.trim(); if (!e) { msg.textContent = L('Type your email first.', 'Escribe primero tu correo.'); return; }
+      msg.textContent = L('Sending…', 'Enviando…');
+      state.auth.sendPasswordResetEmail(e).then(function () {
+        msg.textContent = L('If ' + e + ' has an account, the link arrives in 1 or 2 minutes. Check Spam and Promotions too. No account yet? Tap Create account.', 'Si ' + e + ' tiene cuenta, el enlace llega en 1 o 2 minutos. Revisa también Spam y Promociones. ¿Aún no tienes cuenta? Toca Crear cuenta.');
+      }, function (er) {
+        msg.textContent = er && er.code === 'auth/user-not-found' ? L('There is no account with ' + e + '. Check the spelling, or tap Create account.', 'No existe una cuenta con ' + e + '. Revisa que esté bien escrito, o toca Crear cuenta.') : authText(er);
+      });
+    }
     var form = h('form', { class: 'auth-card' },
       h('div', { class: 'auth-brand' }, h('span', { class: 'auth-logo', role: 'img', 'aria-label': 'I&P' }), h('div', { class: 'auth-title', text: 'I&P · Panta Mazi' }), h('div', { class: 'auth-sub', text: 'Πάντα μαζί' })),
       h('div', { class: 'seg', role: 'group' }, h('button', { type: 'button', 'aria-pressed': String(mode === 'in'), text: L('Sign in', 'Ingresar'), onclick: function () { showAuth('in'); } }), h('button', { type: 'button', 'aria-pressed': String(mode === 'up'), text: L('Create account', 'Crear cuenta'), onclick: function () { showAuth('up'); } })),
       mode === 'up' ? h('label', { class: 'f', for: 'a-name' }, L('Your name', 'Tu nombre'), nameI) : null,
       h('label', { class: 'f', for: 'a-email' }, L('Email', 'Correo'), email), h('label', { class: 'f', for: 'a-pass' }, L('Password', 'Clave'), h('span', { class: 'pw' }, pass, h('button', { class: 'pw-eye', type: 'button', 'aria-label': L('Show password', 'Mostrar clave'), text: L('Show', 'Ver'), onclick: function (ev) { var b = ev.currentTarget, sh = pass.type === 'password'; pass.type = sh ? 'text' : 'password'; b.textContent = sh ? L('Hide', 'Ocultar') : L('Show', 'Ver'); } }))), msg, go,
-      mode === 'in' ? h('button', { class: 'link', type: 'button', text: L('Forgot my password', 'Olvidé mi clave'), onclick: function () { var e = email.value.trim(); if (!e) { msg.textContent = L('Type your email first.', 'Escribe primero tu correo.'); return; } state.auth.sendPasswordResetEmail(e).then(function () { msg.textContent = L('We sent you an email to reset your password.', 'Te enviamos un correo para cambiar tu clave.'); }, function (er) { msg.textContent = authText(er); }); } }) : h('p', { class: 'muted small', text: L('You can only create an account with an email that has been invited.', 'Solo puedes crear cuenta con un correo que haya sido invitado.') }));
+      mode === 'in' ? h('button', { class: 'link', type: 'button', text: L('Forgot my password', 'Olvidé mi clave'), onclick: function () { doReset(); } }) : h('p', { class: 'muted small', text: L('You can only create an account with an email that has been invited.', 'Solo puedes crear cuenta con un correo que haya sido invitado.') }));
     form.addEventListener('submit', function (ev) {
       ev.preventDefault(); msg.textContent = ''; go.disabled = true;
       var p = mode === 'in' ? state.auth.signInWithEmailAndPassword(email.value.trim(), pass.value) : (function () { try { sessionStorage.setItem('pm_name', nameI.value.trim()); } catch (e) { } return state.auth.createUserWithEmailAndPassword(email.value.trim(), pass.value); })();
