@@ -627,16 +627,35 @@
   function aliasBoost(text, name, isDec) {
     var b = 0; ALIASES.forEach(function (a) { var re = isDec ? a.decs : a.items; if (re && a.t.test(text) && re.test(name) && !(a.not && a.not.test(name))) b = Math.max(b, 2); }); return b;
   }
-  function unassigned() {
-    var c = state.calc; if (!c) return [];
+  function unassignedRaw(c, arr) {
+    if (!c) return [];
     var d = new Date(), st = new Date(d.getFullYear(), d.getMonth(), 1).getTime(), out = [];
-    state.log.forEach(function (e) {
+    arr.forEach(function (e) {
       if (e.kind === 'income' || e.at < st || e.extra || e.decId) return;
       var rw = e.itemId && c.rows[e.itemId];
       if (rw && (e.kind === 'bill' || rw.base > 0.5)) return;
       out.push(e);
     });
     return out.sort(function (a, b) { return b.at - a.at; });
+  }
+  // best guess of where a payment belongs: by name/alias, and if two planned purchases fit, the one whose cost equals the payment
+  function guessLink(e) {
+    var p = parseQuick(e.note || '');
+    if (p.dec) return { decId: p.dec, itemId: '', kind: 'spend' };
+    if (p.item) return { itemId: p.item, decId: '' };
+    var occ = /^(navidad|christmas|xmas|cumpleanos|birthday|diciembre|december|enero|january|ano|nuevo|year|regalo|regalos|gift|gifts)$/;
+    var tw = words(e.note || '').filter(function (w) { return !occ.test(w); }), hit = [];
+    ((state.calc && state.calc.decs) || []).forEach(function (x) {
+      var d = x.d; if (!d || d.status === 'bought' || d.type === 'monthly' || d.outcome === 'drop') return;
+      var dw = words(nm(d.name) + ' ' + (d.name && d.name.en || '') + ' ' + (d.name && d.name.es || ''));
+      if (tw.some(function (w) { return dw.indexOf(w) >= 0; }) && Math.abs((x.cop || 0) - (e.cop || 0)) < 1) hit.push(d.id);
+    });
+    if (hit.length === 1) return { decId: hit[0], itemId: '', kind: 'spend' };
+    return null;
+  }
+  function unassigned() {
+    var a = state.auto || {};
+    return unassignedRaw(state.calc, Array.from(state.log.values())).filter(function (e) { return !a[e.id]; });
   }
   function openLinkPicker(list) {
     if (!list || !list.length || document.querySelector('.link-picker')) return;
@@ -650,7 +669,7 @@
     }
     list.forEach(function (e) {
       var sel = h('select', { 'aria-label': e.note || '' }); opts(sel);
-      var g = e.note ? parseQuick(e.note) : {}; var guess = g.dec ? 'd:' + g.dec : (g.item ? 'i:' + g.item : '');
+      var g = (e.note && guessLink(e)) || {}; var guess = g.decId ? 'd:' + g.decId : (g.itemId ? 'i:' + g.itemId : '');
       sel.value = guess; if (sel.value !== guess) sel.value = '';
       rowsEl.push({ e: e, sel: sel });
     });
@@ -677,11 +696,20 @@
     document.body.append(bg); setTimeout(function () { var f = rowsEl[0].sel; if (f && f.focus) f.focus(); }, 30);
   }
   function unassignedCard() {
-    var u = unassigned(); if (!u.length) return null;
-    var tot = 0; u.forEach(function (e) { tot += e.cop || 0; });
-    var b = h('button', { class: 'btn', type: 'button', text: L('Assign them to the plan →', 'Asignarlos al plan →') }); b.addEventListener('click', function () { openLinkPicker(u); });
-    return h('div', { class: 'card', style: 'margin:12px 0;border-left:4px solid var(--accent,#C4492A)' },
-      h('p', { style: 'margin:0 0 8px', text: L('⚠ ' + u.length + ' payment(s) (' + fmt(tot) + ') are not assigned to the plan. Until you assign them they count as extra spending and lower the month-end balance.', '⚠ ' + u.length + ' pago(s) (' + fmt(tot) + ') no están asignados al plan. Mientras no los asignes, cuentan como gasto extra y bajan el balance de fin de mes.') }), b);
+    var u = unassigned(), a = state.auto || {}, na = Object.keys(a).length;
+    if (!u.length && !na) return null;
+    var box = h('div', { class: 'card', style: 'margin:12px 0;border-left:4px solid var(--accent,#C4492A)' });
+    if (u.length) {
+      var tot = 0; u.forEach(function (e) { tot += e.cop || 0; });
+      var b = h('button', { class: 'btn', type: 'button', text: L('Assign them to the plan →', 'Asignarlos al plan →') }); b.addEventListener('click', function () { openLinkPicker(u); });
+      box.append(h('p', { style: 'margin:0 0 8px', text: L('⚠ ' + u.length + ' payment(s) (' + fmt(tot) + ') do not match anything in the plan. Until you tell me where they go, they count as extra spending and lower the month-end balance.', '⚠ ' + u.length + ' pago(s) (' + fmt(tot) + ') no coinciden con nada del plan. Mientras no me digas a dónde van, cuentan como gasto extra y bajan el balance de fin de mes.') }), b);
+    }
+    if (na) {
+      var all = []; state.log.forEach(function (e) { if (a[e.id]) all.push(e); });
+      var b2 = h('button', { class: 'btn sec', type: 'button', text: L('Review where they went', 'Revisar a dónde fueron') }); b2.addEventListener('click', function () { openLinkPicker(all.sort(function (x, y) { return y.at - x.at; })); });
+      box.append(h('p', { style: 'margin:' + (u.length ? '12px' : '0') + ' 0 8px', text: L('✓ ' + na + ' payment(s) were matched to the plan automatically and are counted inside their budget line or planned purchase.', '✓ ' + na + ' pago(s) se cruzaron solos con el plan y se cuentan dentro de su línea del presupuesto o compra planeada.') }), b2);
+    }
+    return box;
   }
   function parseQuick(text) {
     var out = { kind: 'spend', amt: '', cur: 'COP', note: text.trim(), item: '', dec: '' };
@@ -2078,9 +2106,15 @@
     if (state.rates) { state.cfg.usd = state.rates.usd; state.cfg.eur = state.rates.eur; }
     var items = Array.from(state.items.values()).sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
     var decs = Array.from(state.decs.values()).sort(function (a, b) { return (a.boughtAt || 0) - (b.boughtAt || 0) || a.id.localeCompare(b.id); });
-    state.calc = BL.compute(state.cfg, items, decs, Array.from(state.log.values()), Date.now());
+    var logArr = Array.from(state.log.values());
+    state.calc = BL.compute(state.cfg, items, decs, logArr, Date.now());
+    // every payment is crossed with the plan on its own: what has a clear match is counted inside that line or planned purchase (nothing is written to the data)
+    var amap = {}, any = false;
+    unassignedRaw(state.calc, logArr).forEach(function (e) { var g = guessLink(e); if (g) { amap[e.id] = g; any = true; } });
+    state.auto = amap;
+    if (any) { logArr = logArr.map(function (e) { return amap[e.id] ? Object.assign({}, e, amap[e.id]) : e; }); state.calc = BL.compute(state.cfg, items, decs, logArr, Date.now()); }
     window.__helpState = state;
-    window.__pm = { quickAmt: quickAmt, buyName: buyName, evalBuy: evalBuy, buyNow: buyNow, buyLater: buyLater };
+    window.__pm = { guessLink: guessLink, parseQuick: parseQuick, quickAmt: quickAmt, buyName: buyName, evalBuy: evalBuy, buyNow: buyNow, buyLater: buyLater };
     if (!built) buildAll();
     Object.keys(views).forEach(function (k) { views[k].sync(); });
     syncUI();
